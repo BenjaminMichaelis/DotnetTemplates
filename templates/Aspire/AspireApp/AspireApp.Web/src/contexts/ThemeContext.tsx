@@ -1,6 +1,7 @@
-import { createContext, useContext, useState, useEffect, ReactNode, useMemo } from 'react'
-import { ThemeProvider as MuiThemeProvider, createTheme } from '@mui/material/styles'
-import { PaletteMode } from '@mui/material'
+import { createContext, useContext, useState, useEffect, useMemo, type ReactNode } from 'react'
+import { ThemeProvider as MuiThemeProvider, createTheme, type PaletteMode } from '@mui/material/styles'
+import type { LinkProps } from '@mui/material/Link'
+import LinkBehavior from '@/components/LinkBehavior'
 
 interface ThemeContextType {
   mode: PaletteMode
@@ -42,12 +43,22 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         },
         components: {
           MuiLink: {
+            // Route every MUI <Link href> through react-router.
+            defaultProps: {
+              component: LinkBehavior,
+            } as LinkProps,
             styleOverrides: {
               root: {
                 ...(mode === 'dark' && {
                   color: '#90caf9',
                 }),
               },
+            },
+          },
+          MuiButtonBase: {
+            // Route every MUI button-like component with an href (Button, IconButton, ...) through react-router.
+            defaultProps: {
+              LinkComponent: LinkBehavior,
             },
           },
           MuiCssBaseline: {
@@ -82,4 +93,3 @@ export function useTheme() {
   }
   return context
 }
-
