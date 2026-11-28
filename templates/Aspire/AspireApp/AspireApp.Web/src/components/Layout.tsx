@@ -1,7 +1,14 @@
-import { Outlet } from 'react-router-dom'
-import { AppBar, Toolbar, Typography, Button, Box, IconButton, Container } from '@mui/material'
-import { Brightness4, Brightness7 } from '@mui/icons-material'
-import { useNavigate } from 'react-router-dom'
+import { Outlet, useNavigate } from 'react-router-dom'
+import AppBar from '@mui/material/AppBar'
+import Toolbar from '@mui/material/Toolbar'
+import Typography from '@mui/material/Typography'
+import Button from '@mui/material/Button'
+import Box from '@mui/material/Box'
+import IconButton from '@mui/material/IconButton'
+import Container from '@mui/material/Container'
+import Link from '@mui/material/Link'
+import Brightness4 from '@mui/icons-material/Brightness4'
+import Brightness7 from '@mui/icons-material/Brightness7'
 import { useAuth } from '@/contexts/AuthContext'
 import { useTheme } from '@/contexts/ThemeContext'
 
@@ -19,18 +26,19 @@ export default function Layout() {
     <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
       <AppBar position="static">
         <Toolbar>
-          <Typography
+          <Link
+            href="/"
             variant="h6"
-            component="div"
-            sx={{ flexGrow: 1, cursor: 'pointer' }}
-            onClick={() => navigate('/')}
+            color="inherit"
+            underline="none"
+            sx={{ flexGrow: 1 }}
           >
             Q&A Rooms
-          </Typography>
+          </Link>
 
-          <IconButton 
-            sx={{ ml: 1 }} 
-            onClick={toggleTheme} 
+          <IconButton
+            sx={{ ml: 1 }}
+            onClick={toggleTheme}
             color="inherit"
             aria-label={mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
           >
@@ -39,7 +47,7 @@ export default function Layout() {
 
           {user?.isAuthenticated ? (
             <>
-              <Button color="inherit" onClick={() => navigate('/my-rooms')}>
+              <Button color="inherit" href="/my-rooms">
                 My Rooms
               </Button>
               <Button color="inherit" onClick={handleLogout}>
@@ -48,10 +56,10 @@ export default function Layout() {
             </>
           ) : (
             <>
-              <Button color="inherit" onClick={() => navigate('/login')}>
+              <Button color="inherit" href="/login">
                 Login
               </Button>
-              <Button color="inherit" onClick={() => navigate('/register')}>
+              <Button color="inherit" href="/register">
                 Register
               </Button>
             </>
@@ -71,4 +79,3 @@ export default function Layout() {
     </Box>
   )
 }
-

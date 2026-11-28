@@ -1,21 +1,21 @@
-import { useState, useEffect, useCallback } from 'react'
-import { useNavigate } from 'react-router-dom'
-import {
-  Box,
-  Button,
-  Card,
-  CardContent,
-  CardActions,
-  Typography,
-  Grid,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  TextField,
-  CircularProgress,
-} from '@mui/material'
-import { Add as AddIcon, Delete as DeleteIcon, Edit as EditIcon } from '@mui/icons-material'
+import { useState, useEffect } from 'react'
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import Card from '@mui/material/Card'
+import CardContent from '@mui/material/CardContent'
+import CardActions from '@mui/material/CardActions'
+import Typography from '@mui/material/Typography'
+import Grid from '@mui/material/Grid'
+import Dialog from '@mui/material/Dialog'
+import DialogTitle from '@mui/material/DialogTitle'
+import DialogContent from '@mui/material/DialogContent'
+import DialogActions from '@mui/material/DialogActions'
+import TextField from '@mui/material/TextField'
+import CircularProgress from '@mui/material/CircularProgress'
+import Stack from '@mui/material/Stack'
+import AddIcon from '@mui/icons-material/Add'
+import DeleteIcon from '@mui/icons-material/Delete'
+import EditIcon from '@mui/icons-material/Edit'
 import { useSnackbar } from 'notistack'
 import { RoomDto } from '@/types'
 import { apiClient } from '@/services/apiClient'
@@ -26,23 +26,26 @@ export default function MyRooms() {
   const [loading, setLoading] = useState(true)
   const [createDialogOpen, setCreateDialogOpen] = useState(false)
   const [newRoomName, setNewRoomName] = useState('')
-  const navigate = useNavigate()
   const { enqueueSnackbar } = useSnackbar()
 
-  const loadRooms = useCallback(async () => {
-    try {
-      const data = await apiClient.get<RoomDto[]>('/api/rooms/my')
-      setRooms(data)
-    } catch {
-      enqueueSnackbar('Failed to load rooms', { variant: 'error' })
-    } finally {
-      setLoading(false)
+  useEffect(() => {
+    // State is only set from the async callbacks, never synchronously in the effect body.
+    let cancelled = false
+    apiClient
+      .get<RoomDto[]>('/api/rooms/my')
+      .then((data) => {
+        if (!cancelled) setRooms(data)
+      })
+      .catch(() => {
+        if (!cancelled) enqueueSnackbar('Failed to load rooms', { variant: 'error' })
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
     }
   }, [enqueueSnackbar])
-
-  useEffect(() => {
-    loadRooms()
-  }, [loadRooms])
 
   const handleCreateRoom = async () => {
     if (!newRoomName.trim()) {
@@ -85,7 +88,11 @@ export default function MyRooms() {
 
   return (
     <Box>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
+      <Stack
+        direction={{ xs: 'column', sm: 'row' }}
+        spacing={2}
+        sx={{ justifyContent: 'space-between', alignItems: { xs: 'stretch', sm: 'center' }, mb: 3 }}
+      >
         <Typography variant="h4" component="h1">
           My Rooms
         </Typography>
@@ -97,7 +104,7 @@ export default function MyRooms() {
         >
           Create Room
         </Button>
-      </Box>
+      </Stack>
 
       {rooms.length === 0 ? (
         <Typography variant="body1" color="text.secondary">
@@ -120,7 +127,7 @@ export default function MyRooms() {
                   <Button
                     size="small"
                     startIcon={<EditIcon />}
-                    onClick={() => navigate(`/room/${room.friendlyName}/manage`)}
+                    href={`/room/${room.friendlyName}/manage`}
                   >
                     Manage
                   </Button>
@@ -139,12 +146,12 @@ export default function MyRooms() {
         </Grid>
       )}
 
-      <Box sx={{ mt: 6, maxWidth: 600, mx: 'auto' }}>
-        <JoinRoomForm 
-          title="Join an Existing Room"
-          description="Enter a room name to join a Q&A session."
-        />
-      </Box>
+      <JoinRoomForm
+        title="Join an Existing Room"
+        description="Enter a room name to join a Q&A session."
+        titleComponent="h2"
+        sx={{ mt: 6, maxWidth: 600, mx: 'auto' }}
+      />
 
       <Dialog open={createDialogOpen} onClose={() => setCreateDialogOpen(false)}>
         <DialogTitle>Create New Room</DialogTitle>
@@ -157,7 +164,7 @@ export default function MyRooms() {
             value={newRoomName}
             onChange={(e) => setNewRoomName(e.target.value)}
             placeholder="my-awesome-room"
-            data-testid="room-name-dialog-input"
+            slotProps={{ htmlInput: { 'data-testid': 'room-name-dialog-input' } }}
           />
         </DialogContent>
         <DialogActions>

@@ -1,25 +1,25 @@
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import {
-  Box,
-  Paper,
-  Typography,
-  Button,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  IconButton,
-  Chip,
-  CircularProgress,
-} from '@mui/material'
-import {
-  Check as CheckIcon,
-  Delete as DeleteIcon,
-  Visibility as VisibilityIcon,
-} from '@mui/icons-material'
+import Box from '@mui/material/Box'
+import Paper from '@mui/material/Paper'
+import Typography from '@mui/material/Typography'
+import Button from '@mui/material/Button'
+import Table from '@mui/material/Table'
+import TableBody from '@mui/material/TableBody'
+import TableCell from '@mui/material/TableCell'
+import TableContainer from '@mui/material/TableContainer'
+import TableHead from '@mui/material/TableHead'
+import TableRow from '@mui/material/TableRow'
+import IconButton from '@mui/material/IconButton'
+import Chip from '@mui/material/Chip'
+import CircularProgress from '@mui/material/CircularProgress'
+import Stack from '@mui/material/Stack'
+import CheckIcon from '@mui/icons-material/Check'
+import DeleteIcon from '@mui/icons-material/Delete'
+import VisibilityIcon from '@mui/icons-material/Visibility'
+
+// Hide the less important Author column on phones (CSS-only, per MUI's responsive guidance).
+const authorCellSx = { display: { xs: 'none', sm: 'table-cell' } } as const
 import { useSnackbar } from 'notistack'
 import { QuestionDto, RoomDto } from '@/types'
 import { apiClient } from '@/services/apiClient'
@@ -155,18 +155,23 @@ export default function RoomManage() {
 
   return (
     <Box>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
-        <Typography variant="h4" component="h1">Manage: {room.friendlyName}</Typography>
-        <Box>
-          <Button
-            variant="outlined"
-            startIcon={<VisibilityIcon />}
-            onClick={() => navigate(`/room/${friendlyName}`)}
-          >
-            View Public Room
-          </Button>
-        </Box>
-      </Box>
+      <Stack
+        direction={{ xs: 'column', sm: 'row' }}
+        spacing={2}
+        sx={{ justifyContent: 'space-between', alignItems: { xs: 'stretch', sm: 'center' }, mb: 3 }}
+      >
+        <Typography variant="h4" component="h1" sx={{ overflowWrap: 'anywhere' }}>
+          Manage: {room.friendlyName}
+        </Typography>
+        <Button
+          variant="outlined"
+          startIcon={<VisibilityIcon />}
+          href={`/room/${friendlyName}`}
+          sx={{ flexShrink: 0 }}
+        >
+          View Public Room
+        </Button>
+      </Stack>
 
       <Paper elevation={3} sx={{ p: 3, mb: 3 }}>
         <Typography variant="h6" component="h2" gutterBottom>
@@ -177,7 +182,7 @@ export default function RoomManage() {
             <TableHead>
               <TableRow>
                 <TableCell>Question</TableCell>
-                <TableCell>Author</TableCell>
+                <TableCell sx={authorCellSx}>Author</TableCell>
                 <TableCell align="right">Actions</TableCell>
               </TableRow>
             </TableHead>
@@ -192,16 +197,21 @@ export default function RoomManage() {
                 pendingQuestions.map((question) => (
                   <TableRow key={question.id}>
                     <TableCell>{question.questionText}</TableCell>
-                    <TableCell>{question.authorName}</TableCell>
+                    <TableCell sx={authorCellSx}>{question.authorName}</TableCell>
                     <TableCell align="right">
                       <IconButton
                         color="success"
                         onClick={() => handleApprove(question.id)}
+                        aria-label={`Approve question from ${question.authorName}`}
                         data-testid="approve-question-button"
                       >
                         <CheckIcon />
                       </IconButton>
-                      <IconButton color="error" onClick={() => handleDelete(question.id)}>
+                      <IconButton
+                        color="error"
+                        onClick={() => handleDelete(question.id)}
+                        aria-label={`Delete question from ${question.authorName}`}
+                      >
                         <DeleteIcon />
                       </IconButton>
                     </TableCell>
@@ -222,7 +232,7 @@ export default function RoomManage() {
             <TableHead>
               <TableRow>
                 <TableCell>Question</TableCell>
-                <TableCell>Author</TableCell>
+                <TableCell sx={authorCellSx}>Author</TableCell>
                 <TableCell>Status</TableCell>
                 <TableCell align="right">Actions</TableCell>
               </TableRow>
@@ -243,7 +253,7 @@ export default function RoomManage() {
                     }}
                   >
                     <TableCell>{question.questionText}</TableCell>
-                    <TableCell>{question.authorName}</TableCell>
+                    <TableCell sx={authorCellSx}>{question.authorName}</TableCell>
                     <TableCell>
                       {question.isAnswered && <Chip label="Answered" size="small" color="success" />}
                       {room.currentQuestionId === question.id && (
@@ -265,7 +275,11 @@ export default function RoomManage() {
                           Set Current
                         </Button>
                       )}
-                      <IconButton color="error" onClick={() => handleDelete(question.id)}>
+                      <IconButton
+                        color="error"
+                        onClick={() => handleDelete(question.id)}
+                        aria-label={`Delete question from ${question.authorName}`}
+                      >
                         <DeleteIcon />
                       </IconButton>
                     </TableCell>

@@ -150,13 +150,20 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 
-      - name: Typecheck generated frontend
+      - name: Typecheck, lint, and test generated frontend
         if: inputs.template_short_name == 'aspire.app' && !contains(matrix.args, '--frontend none')
         working-directory: ${{ inputs.output_dir_prefix }}-${{ matrix.variant }}/${{ inputs.project_name }}.Web
         run: |
           pnpm install --frozen-lockfile
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Frozen installs don't validate peers, so check them explicitly.
+          pnpm peers check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           pnpm run test:ts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pnpm run lint
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pnpm run test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Validate Aspire manifest

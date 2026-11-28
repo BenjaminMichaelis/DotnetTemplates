@@ -1,5 +1,10 @@
 {
     "cSpell.words": [
         "ASPIREINTERACTION"
+    ],
+    // Prevent VS Code from auto-importing MUI barrel modules (e.g. '@mui/material').
+    // https://mui.com/material-ui/guides/minimizing-bundle-size/#avoid-vs-code-auto-importing-from-barrel-files
+    "typescript.preferences.autoImportSpecifierExcludeRegexes": [
+        "^@mui/[^/]+$"
     ]
 }

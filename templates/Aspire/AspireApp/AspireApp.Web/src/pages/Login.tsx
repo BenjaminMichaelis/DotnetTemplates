@@ -1,6 +1,11 @@
 import { useState } from 'react'
-import { useNavigate, Link } from 'react-router-dom'
-import { Box, TextField, Button, Typography, Paper } from '@mui/material'
+import { useNavigate } from 'react-router-dom'
+import Box from '@mui/material/Box'
+import TextField from '@mui/material/TextField'
+import Button from '@mui/material/Button'
+import Typography from '@mui/material/Typography'
+import Paper from '@mui/material/Paper'
+import Link from '@mui/material/Link'
 import { useSnackbar } from 'notistack'
 import { useAuth } from '@/contexts/AuthContext'
 
@@ -43,7 +48,7 @@ export default function Login() {
             margin="normal"
             required
             autoFocus
-            data-testid="email-input"
+            slotProps={{ htmlInput: { 'data-testid': 'email-input' } }}
           />
           <TextField
             fullWidth
@@ -53,7 +58,7 @@ export default function Login() {
             onChange={(e) => setPassword(e.target.value)}
             margin="normal"
             required
-            data-testid="password-input"
+            slotProps={{ htmlInput: { 'data-testid': 'password-input' } }}
           />
           <Button
             type="submit"
@@ -69,7 +74,7 @@ export default function Login() {
           <Box sx={{ mt: 2, textAlign: 'center' }}>
             <Typography variant="body2">
               Don't have an account?{' '}
-              <Link to="/register">
+              <Link href="/register">
                 Register
               </Link>
             </Typography>

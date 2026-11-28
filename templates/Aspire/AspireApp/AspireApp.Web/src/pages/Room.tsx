@@ -1,18 +1,16 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, Fragment } from 'react'
 import { useParams } from 'react-router-dom'
-import {
-  Box,
-  Paper,
-  Typography,
-  TextField,
-  Button,
-  List,
-  ListItem,
-  ListItemText,
-  CircularProgress,
-  Divider,
-} from '@mui/material'
-import { Send as SendIcon } from '@mui/icons-material'
+import Box from '@mui/material/Box'
+import Paper from '@mui/material/Paper'
+import Typography from '@mui/material/Typography'
+import TextField from '@mui/material/TextField'
+import Button from '@mui/material/Button'
+import List from '@mui/material/List'
+import ListItem from '@mui/material/ListItem'
+import ListItemText from '@mui/material/ListItemText'
+import CircularProgress from '@mui/material/CircularProgress'
+import Divider from '@mui/material/Divider'
+import SendIcon from '@mui/icons-material/Send'
 import { useSnackbar } from 'notistack'
 import { QuestionDto, RoomDto } from '@/types'
 import { apiClient } from '@/services/apiClient'
@@ -174,7 +172,7 @@ export default function Room() {
             onChange={(e) => setAuthorName(e.target.value)}
             margin="normal"
             required
-            data-testid="author-name-input"
+            slotProps={{ htmlInput: { 'data-testid': 'author-name-input' } }}
           />
           <TextField
             fullWidth
@@ -185,7 +183,7 @@ export default function Room() {
             multiline
             rows={3}
             required
-            data-testid="question-text-input"
+            slotProps={{ htmlInput: { 'data-testid': 'question-text-input' } }}
           />
           <Button
             type="submit"
@@ -200,7 +198,7 @@ export default function Room() {
       </Paper>
 
       <Paper elevation={3} sx={{ p: 3 }}>
-        <Typography variant="h6" gutterBottom>
+        <Typography variant="h6" component="h2" gutterBottom>
           Upcoming Questions
         </Typography>
         {questions.length === 0 ? (
@@ -208,8 +206,8 @@ export default function Room() {
         ) : (
           <List>
             {questions.map((question, index) => (
-              <Box key={question.id}>
-                {index > 0 && <Divider />}
+              <Fragment key={question.id}>
+                {index > 0 && <Divider component="li" />}
                 <ListItem>
                   <ListItemText
                     primary={question.questionText}
@@ -220,7 +218,7 @@ export default function Room() {
                     }}
                   />
                 </ListItem>
-              </Box>
+              </Fragment>
             ))}
           </List>
         )}

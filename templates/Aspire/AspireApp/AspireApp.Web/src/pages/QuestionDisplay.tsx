@@ -1,6 +1,9 @@
 import { useState, useEffect } from 'react'
 import { useParams } from 'react-router-dom'
-import { Box, Typography, Paper, CircularProgress } from '@mui/material'
+import Box from '@mui/material/Box'
+import Typography from '@mui/material/Typography'
+import Paper from '@mui/material/Paper'
+import CircularProgress from '@mui/material/CircularProgress'
 import { QuestionDto, RoomDto } from '@/types'
 import { apiClient } from '@/services/apiClient'
 import { useRoomHub } from '@/hooks/useRoomHub'
@@ -63,7 +66,7 @@ export default function QuestionDisplay() {
 
   if (loading) {
     return (
-      <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh' }}>
+      <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '60vh' }}>
         <CircularProgress size={60} aria-label="Loading" />
       </Box>
     )
@@ -72,25 +75,24 @@ export default function QuestionDisplay() {
   return (
     <Box
       sx={{
-        minHeight: '100vh',
+        minHeight: '60vh',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
         bgcolor: 'background.default',
-        p: 4,
+        p: { xs: 0, sm: 4 },
       }}
     >
       {currentQuestion ? (
         <Paper
           elevation={6}
           sx={{
-            p: 6,
-            maxWidth: 1200,
+            p: { xs: 3, sm: 4, md: 6 },
             width: '100%',
             textAlign: 'center',
           }}
         >
-          <Typography variant="h3" component="h1" gutterBottom>
+          <Typography variant="h3" component="h1" gutterBottom sx={{ fontSize: { xs: '1.75rem', sm: '2.25rem', md: '3rem' } }}>
             {currentQuestion.questionText}
           </Typography>
           <Typography variant="h6" color="text.secondary" sx={{ mt: 4 }}>
@@ -103,7 +105,7 @@ export default function QuestionDisplay() {
           )}
         </Paper>
       ) : (
-        <Paper elevation={6} sx={{ p: 6, textAlign: 'center' }}>
+        <Paper elevation={6} sx={{ p: { xs: 3, sm: 4, md: 6 }, textAlign: 'center' }}>
           <Typography variant="h4" color="text.secondary">
             {room ? 'No question currently selected' : 'Room not found'}
           </Typography>
