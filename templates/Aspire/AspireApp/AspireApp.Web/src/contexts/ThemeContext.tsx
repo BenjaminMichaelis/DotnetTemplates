@@ -1,6 +1,8 @@
-import { ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { ThemeProvider as MuiThemeProvider, createTheme } from '@mui/material/styles'
 import CssBaseline from '@mui/material/CssBaseline'
+import type { LinkProps } from '@mui/material/Link'
+import LinkBehavior from '@/components/LinkBehavior'
 
 // Matches the key used before the move to MUI's built-in color scheme storage,
 // so users keep their saved light/dark preference.
@@ -20,6 +22,18 @@ const theme = createTheme({
     dark: true,
   },
   components: {
+    MuiLink: {
+      // Route every MUI <Link href> through react-router.
+      defaultProps: {
+        component: LinkBehavior,
+      } as LinkProps,
+    },
+    MuiButtonBase: {
+      // Route every MUI button-like component with an href (Button, IconButton, ...) through react-router.
+      defaultProps: {
+        LinkComponent: LinkBehavior,
+      },
+    },
     MuiCssBaseline: {
       // Plain anchors (e.g. react-router <Link>) are not MUI components, so give
       // them readable colors in dark mode. applyStyles is the documented way to

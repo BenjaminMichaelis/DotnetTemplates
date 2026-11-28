@@ -47,9 +47,21 @@ jobs:
         working-directory: AspireApp.Web
         run: pnpm install --frozen-lockfile
 
+      - name: Check frontend peer dependencies
+        working-directory: AspireApp.Web
+        run: pnpm peers check
+
       - name: Typecheck frontend
         working-directory: AspireApp.Web
         run: pnpm run test:ts
+
+      - name: Lint frontend
+        working-directory: AspireApp.Web
+        run: pnpm run lint
+
+      - name: Test frontend
+        working-directory: AspireApp.Web
+        run: pnpm run test
       #endif
 
       - name: Setup .NET

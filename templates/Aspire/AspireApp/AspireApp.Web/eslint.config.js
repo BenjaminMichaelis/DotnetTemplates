@@ -23,6 +23,12 @@ export default tseslint.config(
         'warn',
         { allowConstantExport: true },
       ],
+      // Use path imports (e.g. '@mui/material/Button') instead of barrel imports.
+      // https://mui.com/material-ui/guides/minimizing-bundle-size/#enforce-best-practices-with-eslint
+      'no-restricted-imports': [
+        'error',
+        { patterns: [{ regex: '^@mui/[^/]+$' }] },
+      ],
     },
   },
 )
