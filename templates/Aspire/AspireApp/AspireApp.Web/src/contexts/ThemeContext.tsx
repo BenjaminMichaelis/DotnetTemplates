@@ -1,85 +1,52 @@
-import { createContext, useContext, useState, useEffect, ReactNode, useMemo } from 'react'
+import { ReactNode } from 'react'
 import { ThemeProvider as MuiThemeProvider, createTheme } from '@mui/material/styles'
-import { PaletteMode } from '@mui/material'
+import CssBaseline from '@mui/material/CssBaseline'
 
-interface ThemeContextType {
-  mode: PaletteMode
-  toggleTheme: () => void
-  setThemeMode: (mode: PaletteMode) => void
-}
-
-const ThemeContext = createContext<ThemeContextType | undefined>(undefined)
-
+// Matches the key used before the move to MUI's built-in color scheme storage,
+// so users keep their saved light/dark preference.
 const THEME_STORAGE_KEY = 'AspireAppTheme'
 
-export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [mode, setMode] = useState<PaletteMode>(() => {
-    const stored = localStorage.getItem(THEME_STORAGE_KEY)
-    if (stored === 'light' || stored === 'dark') {
-      return stored
-    }
-    // Check system preference
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-  })
-
-  useEffect(() => {
-    localStorage.setItem(THEME_STORAGE_KEY, mode)
-  }, [mode])
-
-  const toggleTheme = () => {
-    setMode((prevMode: string) => (prevMode === 'light' ? 'dark' : 'light'))
-  }
-
-  const setThemeMode = (newMode: PaletteMode) => {
-    setMode(newMode)
-  }
-
-  const theme = useMemo(
-    () =>
-      createTheme({
-        palette: {
-          mode,
-        },
-        components: {
-          MuiLink: {
-            styleOverrides: {
-              root: {
-                ...(mode === 'dark' && {
-                  color: '#90caf9',
-                }),
-              },
-            },
+// Light + dark color schemes backed by CSS theme variables.
+// https://mui.com/material-ui/customization/dark-mode/
+// The 'class' selector lets the user toggle manually (the default media-query
+// selector only follows the OS preference).
+// https://mui.com/material-ui/customization/css-theme-variables/configuration/
+const theme = createTheme({
+  cssVariables: {
+    colorSchemeSelector: 'class',
+  },
+  colorSchemes: {
+    light: true,
+    dark: true,
+  },
+  components: {
+    MuiCssBaseline: {
+      // Plain anchors (e.g. react-router <Link>) are not MUI components, so give
+      // them readable colors in dark mode. applyStyles is the documented way to
+      // target a color scheme instead of checking theme.palette.mode.
+      styleOverrides: (theme) => ({
+        a: theme.applyStyles('dark', {
+          color: theme.vars.palette.primary.main,
+          '&:visited': {
+            color: theme.vars.palette.secondary.main,
           },
-          MuiCssBaseline: {
-            styleOverrides: {
-              ...(mode === 'dark' && {
-                a: {
-                  color: '#90caf9',
-                  '&:visited': {
-                    color: '#ce93d8',
-                  },
-                },
-              }),
-            },
-          },
-        },
+        }),
       }),
-    [mode]
-  )
+    },
+  },
+})
 
+export function ThemeProvider({ children }: { children: ReactNode }) {
   return (
-    <ThemeContext.Provider value={{ mode, toggleTheme, setThemeMode }}>
-      <MuiThemeProvider theme={theme}>{children}</MuiThemeProvider>
-    </ThemeContext.Provider>
+    <MuiThemeProvider
+      theme={theme}
+      defaultMode="system"
+      modeStorageKey={THEME_STORAGE_KEY}
+      disableTransitionOnChange
+      noSsr
+    >
+      <CssBaseline />
+      {children}
+    </MuiThemeProvider>
   )
 }
-
-// eslint-disable-next-line react-refresh/only-export-components
-export function useTheme() {
-  const context = useContext(ThemeContext)
-  if (context === undefined) {
-    throw new Error('useTheme must be used within a ThemeProvider')
-  }
-  return context
-}
-

@@ -1,5 +1,4 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
-import { CssBaseline } from '@mui/material'
 import { SnackbarProvider } from 'notistack'
 import { AuthProvider } from './contexts/AuthContext'
 import { ThemeProvider } from './contexts/ThemeContext'
@@ -18,7 +17,6 @@ import QuestionDisplay from './pages/QuestionDisplay'
 function App() {
   return (
     <ThemeProvider>
-      <CssBaseline />
       <SnackbarProvider maxSnack={3}>
         <AuthProvider>
           <Routes>
