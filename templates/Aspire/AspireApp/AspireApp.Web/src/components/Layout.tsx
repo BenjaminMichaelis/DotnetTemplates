@@ -10,12 +10,15 @@ import Link from '@mui/material/Link'
 import Brightness4 from '@mui/icons-material/Brightness4'
 import Brightness7 from '@mui/icons-material/Brightness7'
 import { useAuth } from '@/contexts/AuthContext'
-import { useTheme } from '@/contexts/ThemeContext'
+import { useColorScheme } from '@mui/material/styles'
 
 export default function Layout() {
   const navigate = useNavigate()
   const { user, logout } = useAuth()
-  const { mode, toggleTheme } = useTheme()
+  // mode is undefined on the first render and 'system' when following the OS setting.
+  const { mode, systemMode, setMode } = useColorScheme()
+  const isDark = (mode === 'system' ? systemMode : mode) === 'dark'
+  const toggleTheme = () => setMode(isDark ? 'light' : 'dark')
 
   const handleLogout = async () => {
     await logout()
@@ -40,9 +43,9 @@ export default function Layout() {
             sx={{ ml: 1 }}
             onClick={toggleTheme}
             color="inherit"
-            aria-label={mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
           >
-            {mode === 'dark' ? <Brightness7 /> : <Brightness4 />}
+            {isDark ? <Brightness7 /> : <Brightness4 />}
           </IconButton>
 
           {user?.isAuthenticated ? (
