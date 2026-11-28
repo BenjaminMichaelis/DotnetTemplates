@@ -12,6 +12,7 @@ import DialogContent from '@mui/material/DialogContent'
 import DialogActions from '@mui/material/DialogActions'
 import TextField from '@mui/material/TextField'
 import CircularProgress from '@mui/material/CircularProgress'
+import Container from '@mui/material/Container'
 import Stack from '@mui/material/Stack'
 import AddIcon from '@mui/icons-material/Add'
 import DeleteIcon from '@mui/icons-material/Delete'
@@ -146,12 +147,13 @@ export default function MyRooms() {
         </Grid>
       )}
 
-      <JoinRoomForm
-        title="Join an Existing Room"
-        description="Enter a room name to join a Q&A session."
-        titleComponent="h2"
-        sx={{ mt: 6, maxWidth: 600, mx: 'auto' }}
-      />
+      <Container maxWidth="sm" disableGutters sx={{ mt: 6 }}>
+        <JoinRoomForm
+          title="Join an Existing Room"
+          description="Enter a room name to join a Q&A session."
+          titleComponent="h2"
+        />
+      </Container>
 
       <Dialog open={createDialogOpen} onClose={() => setCreateDialogOpen(false)}>
         <DialogTitle>Create New Room</DialogTitle>

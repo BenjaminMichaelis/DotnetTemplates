@@ -1,6 +1,7 @@
 import { useState, useEffect, Fragment } from 'react'
 import { useParams } from 'react-router-dom'
 import Box from '@mui/material/Box'
+import Container from '@mui/material/Container'
 import Paper from '@mui/material/Paper'
 import Typography from '@mui/material/Typography'
 import TextField from '@mui/material/TextField'
@@ -147,7 +148,7 @@ export default function Room() {
   const currentQuestion = questions.find((q) => q.id === room.currentQuestionId)
 
   return (
-    <Box sx={{ maxWidth: 800, mx: 'auto' }}>
+    <Container maxWidth="md" disableGutters>
       <Paper elevation={3} sx={{ p: 3, mb: 3 }}>
         <Typography variant="h4" component="h1" gutterBottom>
           {room.friendlyName}
@@ -223,6 +224,6 @@ export default function Room() {
           </List>
         )}
       </Paper>
-    </Box>
+    </Container>
   )
 }
