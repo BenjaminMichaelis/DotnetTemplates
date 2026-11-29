@@ -5,12 +5,19 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 
 namespace AspireApp.Core;
 
 public static class DependencyInjection
 {
+    /// <summary>The name Aspire registers the database health check under (the context's type name).</summary>
+    public const string DatabaseHealthCheckName = nameof(ApplicationDbContext);
+
+    /// <summary>How long the database health check may take before it reports unhealthy.</summary>
+    public static readonly TimeSpan DatabaseHealthCheckTimeout = TimeSpan.FromSeconds(5);
+
     extension<TBuilder>(TBuilder builder) where TBuilder : IHostApplicationBuilder
     {
         public TBuilder AddDatabase()
@@ -24,6 +31,26 @@ public static class DependencyInjection
             }
             builder.Services.AddDbContextFactory<ApplicationDbContext>(BuildDbOptions);
             builder.Services.AddDbContextPool<ApplicationDbContext>(BuildDbOptions);
+
+            // Aspire's database health check, EF Core metrics and SqlClient tracing for the context registered above
+            // (https://aspire.dev/integrations/databases/efcore/sql-server/sql-server-connect/).
+            builder.EnrichSqlServerDbContext<ApplicationDbContext>(settings =>
+            {
+                // UseAzureSql already turns on EF Core's retrying execution strategy.
+                settings.DisableRetry = true;
+                // The Azure Monitor distro (ServiceDefaults) already instruments SqlClient; tracing it here too would
+                // record each query twice.
+                settings.DisableTracing = !string.IsNullOrEmpty(builder.Configuration["APPLICATIONINSIGHTS_CONNECTION_STRING"]);
+            });
+            // The check runs in /health (the startup probe; it isn't tagged "live", so /alive skips it). Bound it so a
+            // retrying connection reports unhealthy instead of outlasting the probe's timeout (Infra container_app).
+            builder.Services.PostConfigure<HealthCheckServiceOptions>(options =>
+            {
+                foreach (var registration in options.Registrations.Where(r => r.Name == DatabaseHealthCheckName))
+                {
+                    registration.Timeout = DatabaseHealthCheckTimeout;
+                }
+            });
 
             if (builder.Environment.IsDevelopment())
             {

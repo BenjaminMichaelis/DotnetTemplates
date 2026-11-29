@@ -2,6 +2,7 @@ using Azure.Monitor.OpenTelemetry.AspNetCore;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
@@ -20,6 +21,9 @@ public static class Extensions
 {
     private const string HealthEndpointPath = "/health";
     private const string AlivenessEndpointPath = "/alive";
+
+    /// <summary>The port the platform's health probes use, which the ingress doesn't route to.</summary>
+    public const string HealthPortKey = "HEALTH_PORT";
 
     extension<TBuilder>(TBuilder builder) where TBuilder : IHostApplicationBuilder
     {
@@ -116,17 +120,28 @@ public static class Extensions
     {
         public WebApplication MapDefaultEndpoints()
         {
-            // Adding health checks endpoints to applications in non-development environments has security implications.
-            // See https://aka.ms/dotnet/aspire/healthchecks for details.
-
             // All health checks must pass for app to be considered ready to accept traffic after starting
-            app.MapHealthChecks(HealthEndpointPath);
+            var health = new HealthCheckOptions();
 
             // Only health checks tagged with the "live" tag must pass for app to be considered alive
-            app.MapHealthChecks(AlivenessEndpointPath, new HealthCheckOptions
+            var alive = new HealthCheckOptions { Predicate = r => r.Tags.Contains("live") };
+
+            // Adding health checks endpoints to applications in non-development environments has security implications.
+            // See https://aka.ms/dotnet/aspire/healthchecks for details.
+            // Deployed (Infra/modules/container_app), the platform probes HEALTH_PORT, which the ingress doesn't route to,
+            // so the checks answer only connections that arrived on that port. This overload compares
+            // HttpContext.Connection.LocalPort; RequireHost("*:port") would trust the Host header, which a client sets
+            // (https://learn.microsoft.com/aspnet/core/host-and-deploy/health-checks#require-host).
+            if (app.Configuration.GetValue<int?>(HealthPortKey) is { } healthPort)
             {
-                Predicate = r => r.Tags.Contains("live")
-            });
+                app.UseHealthChecks(HealthEndpointPath, healthPort, health);
+                app.UseHealthChecks(AlivenessEndpointPath, healthPort, alive);
+            }
+            else
+            {
+                app.MapHealthChecks(HealthEndpointPath, health);
+                app.MapHealthChecks(AlivenessEndpointPath, alive);
+            }
 
             return app;
         }
