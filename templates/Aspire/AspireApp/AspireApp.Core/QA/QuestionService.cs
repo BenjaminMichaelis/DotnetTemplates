@@ -47,7 +47,7 @@ public class QuestionService(IDbContextFactory<ApplicationDbContext> contextFact
         var roomExists = await context.Rooms.AnyAsync(r => r.Id == roomId, cancellationToken);
         if (!roomExists)
         {
-            throw new InvalidOperationException("Room not found");
+            throw new NotFoundException("Room not found");
         }
 
         var question = new Question
@@ -72,12 +72,12 @@ public class QuestionService(IDbContextFactory<ApplicationDbContext> contextFact
         var question = await context.Questions
             .AsTracking()
             .FirstOrDefaultAsync(q => q.Id == questionId, cancellationToken)
-            ?? throw new InvalidOperationException("Question not found");
+            ?? throw new NotFoundException("Question not found");
 
         // Only allow updates to unapproved questions
         if (question.IsApproved)
         {
-            throw new InvalidOperationException("Cannot update an approved question");
+            throw new ConflictException("Cannot update an approved question");
         }
 
         question.QuestionText = questionText;
@@ -97,11 +97,11 @@ public class QuestionService(IDbContextFactory<ApplicationDbContext> contextFact
             .Include(x => x.Room)
             .AsTracking()
             .FirstOrDefaultAsync(q => q.Id == questionId, cancellationToken)
-            ?? throw new InvalidOperationException("Question not found");
+            ?? throw new NotFoundException("Question not found");
 
         if (question.Room!.CreatedByUserId != userId)
         {
-            throw new UnauthorizedAccessException("Only the room owner can approve questions");
+            throw new ForbiddenException("Only the room owner can approve questions");
         }
 
         question.IsApproved = true;
@@ -117,11 +117,11 @@ public class QuestionService(IDbContextFactory<ApplicationDbContext> contextFact
             .Include(x => x.Room)
             .AsTracking()
             .FirstOrDefaultAsync(q => q.Id == questionId, cancellationToken)
-            ?? throw new InvalidOperationException("Question not found");
+            ?? throw new NotFoundException("Question not found");
 
         if (question.Room!.CreatedByUserId != userId)
         {
-            throw new UnauthorizedAccessException("Only the room owner can mark questions as answered");
+            throw new ForbiddenException("Only the room owner can mark questions as answered");
         }
 
         question.IsAnswered = true;
@@ -136,12 +136,12 @@ public class QuestionService(IDbContextFactory<ApplicationDbContext> contextFact
         var question = await context.Questions
             .Include(x => x.Room)
             .FirstOrDefaultAsync(q => q.Id == questionId, cancellationToken)
-            ?? throw new InvalidOperationException("Question not found");
+            ?? throw new NotFoundException("Question not found");
 
 
         if (question.Room!.CreatedByUserId != userId)
         {
-            throw new UnauthorizedAccessException("Only the room owner can delete questions");
+            throw new ForbiddenException("Only the room owner can delete questions");
         }
 
         context.Questions.Remove(question);

@@ -147,7 +147,7 @@ public class RoomServiceTests : ServiceTestsBase
             "Existing Room",
             user.Id,
             CancellationToken.None))
-            .Throws<InvalidOperationException>()
+            .Throws<ConflictException>()
             .WithMessage("A room with the name 'Existing Room' already exists.");
     }
 
@@ -162,7 +162,7 @@ public class RoomServiceTests : ServiceTestsBase
             "existing room",
             user.Id,
             CancellationToken.None))
-            .Throws<InvalidOperationException>();
+            .Throws<ConflictException>();
     }
 
     [Test]
@@ -217,7 +217,7 @@ public class RoomServiceTests : ServiceTestsBase
             Guid.NewGuid(),
             "user",
             CancellationToken.None))
-            .Throws<InvalidOperationException>()
+            .Throws<NotFoundException>()
             .WithMessage("Room not found");
     }
 
@@ -235,7 +235,7 @@ public class RoomServiceTests : ServiceTestsBase
             question.Id,
             otherUser.Id,
             CancellationToken.None))
-            .Throws<UnauthorizedAccessException>()
+            .Throws<ForbiddenException>()
             .WithMessage("Only the room owner can set the current question");
     }
 
@@ -251,7 +251,7 @@ public class RoomServiceTests : ServiceTestsBase
             Guid.NewGuid(),
             user.Id,
             CancellationToken.None))
-            .Throws<InvalidOperationException>()
+            .Throws<NotFoundException>()
             .WithMessage("Question not found or does not belong to this room");
     }
 
@@ -269,7 +269,7 @@ public class RoomServiceTests : ServiceTestsBase
             question.Id,
             user.Id,
             CancellationToken.None))
-            .Throws<InvalidOperationException>()
+            .Throws<NotFoundException>()
             .WithMessage("Question not found or does not belong to this room");
     }
 
@@ -286,7 +286,7 @@ public class RoomServiceTests : ServiceTestsBase
             question.Id,
             user.Id,
             CancellationToken.None))
-            .Throws<InvalidOperationException>()
+            .Throws<ConflictException>()
             .WithMessage("Only approved questions can be set as current");
     }
 
@@ -318,7 +318,7 @@ public class RoomServiceTests : ServiceTestsBase
             Guid.NewGuid(),
             "user",
             CancellationToken.None))
-            .Throws<InvalidOperationException>()
+            .Throws<NotFoundException>()
             .WithMessage("Room not found");
     }
 
@@ -334,7 +334,7 @@ public class RoomServiceTests : ServiceTestsBase
             room.Id,
             otherUser.Id,
             CancellationToken.None))
-            .Throws<UnauthorizedAccessException>()
+            .Throws<ForbiddenException>()
             .WithMessage("Only the room owner can delete the room");
     }
 }

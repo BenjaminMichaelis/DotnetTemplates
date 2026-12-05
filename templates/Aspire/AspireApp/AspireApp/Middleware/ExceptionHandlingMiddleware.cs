@@ -1,13 +1,24 @@
+using AspireApp.Core;
+
 using Microsoft.AspNetCore.Mvc;
 
 namespace AspireApp.Middleware;
 
 /// <summary>
-/// Middleware to map well-known exception types to specific HTTP status codes.
-/// Writes RFC 9457 ProblemDetails responses via IProblemDetailsService so the
-/// error shape is consistent with UseExceptionHandler() for all other errors.
+/// Maps the domain's own exceptions (<see cref="NotFoundException"/>, <see cref="ConflictException"/>,
+/// <see cref="ForbiddenException"/>) to their status codes, with their messages as the problem detail.
+/// Writes RFC 9457 ProblemDetails responses via IProblemDetailsService so the error shape is consistent with
+/// UseExceptionHandler() for all other errors.
 /// </summary>
-public partial class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<ExceptionHandlingMiddleware> logger, IProblemDetailsService problemDetailsService)
+/// <remarks>
+/// Only these types are mapped. Framework exceptions such as <see cref="InvalidOperationException"/> are thrown by
+/// EF Core, DI and ASP.NET Core for server-side faults, so mapping them would report bugs as the client's fault and
+/// expose internal messages; they fall through to UseExceptionHandler() as a logged 500 with no details.
+/// </remarks>
+public partial class ExceptionHandlingMiddleware(
+    RequestDelegate next,
+    ILogger<ExceptionHandlingMiddleware> logger,
+    IProblemDetailsService problemDetailsService)
 {
     public async Task InvokeAsync(HttpContext context)
     {
@@ -15,15 +26,18 @@ public partial class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<E
         {
             await next(context);
         }
-        catch (UnauthorizedAccessException ex)
+        catch (NotFoundException ex)
         {
-            LogUnauthorizedAccess(logger, ex, ex.Message);
-            await WriteProblemDetailsAsync(context, ex, StatusCodes.Status403Forbidden);
+            await WriteProblemDetailsAsync(context, ex, StatusCodes.Status404NotFound);
         }
-        catch (InvalidOperationException ex)
+        catch (ConflictException ex)
         {
-            LogInvalidOperation(logger, ex, ex.Message);
-            await WriteProblemDetailsAsync(context, ex, StatusCodes.Status400BadRequest);
+            await WriteProblemDetailsAsync(context, ex, StatusCodes.Status409Conflict);
+        }
+        catch (ForbiddenException ex)
+        {
+            LogForbidden(logger, ex.Message);
+            await WriteProblemDetailsAsync(context, ex, StatusCodes.Status403Forbidden);
         }
     }
 
@@ -42,9 +56,6 @@ public partial class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<E
         });
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Unauthorized access attempt: {Message}")]
-    private static partial void LogUnauthorizedAccess(ILogger logger, Exception exception, string message);
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Invalid operation: {Message}")]
-    private static partial void LogInvalidOperation(ILogger logger, Exception exception, string message);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Forbidden: {Message}")]
+    private static partial void LogForbidden(ILogger logger, string message);
 }

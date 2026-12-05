@@ -104,7 +104,7 @@ public sealed class QuestionServiceTests : ServiceTestsBase
             "Question",
             "Author",
             CancellationToken.None))
-            .Throws<InvalidOperationException>()
+            .Throws<NotFoundException>()
             .WithMessage("Room not found");
     }
 
@@ -146,7 +146,7 @@ public sealed class QuestionServiceTests : ServiceTestsBase
             "Updated",
             "Author",
             CancellationToken.None))
-            .Throws<InvalidOperationException>()
+            .Throws<NotFoundException>()
             .WithMessage("Question not found");
     }
 
@@ -163,7 +163,7 @@ public sealed class QuestionServiceTests : ServiceTestsBase
             "Updated",
             "Author",
             CancellationToken.None))
-            .Throws<InvalidOperationException>()
+            .Throws<ConflictException>()
             .WithMessage("Cannot update an approved question");
     }
 
@@ -193,7 +193,7 @@ public sealed class QuestionServiceTests : ServiceTestsBase
             Guid.NewGuid(),
             "user",
             CancellationToken.None))
-            .Throws<InvalidOperationException>()
+            .Throws<NotFoundException>()
             .WithMessage("Question not found");
     }
 
@@ -210,7 +210,7 @@ public sealed class QuestionServiceTests : ServiceTestsBase
             question.Id,
             otherUser.Id,
             CancellationToken.None))
-            .Throws<UnauthorizedAccessException>()
+            .Throws<ForbiddenException>()
             .WithMessage("Only the room owner can approve questions");
     }
 
@@ -240,7 +240,7 @@ public sealed class QuestionServiceTests : ServiceTestsBase
             Guid.NewGuid(),
             "user",
             CancellationToken.None))
-            .Throws<InvalidOperationException>()
+            .Throws<NotFoundException>()
             .WithMessage("Question not found");
     }
 
@@ -257,7 +257,7 @@ public sealed class QuestionServiceTests : ServiceTestsBase
             question.Id,
             otherUser.Id,
             CancellationToken.None))
-            .Throws<UnauthorizedAccessException>()
+            .Throws<ForbiddenException>()
             .WithMessage("Only the room owner can mark questions as answered");
     }
 
@@ -288,7 +288,7 @@ public sealed class QuestionServiceTests : ServiceTestsBase
             Guid.NewGuid(),
             "user",
             CancellationToken.None))
-            .Throws<InvalidOperationException>()
+            .Throws<NotFoundException>()
             .WithMessage("Question not found");
     }
 
@@ -305,7 +305,7 @@ public sealed class QuestionServiceTests : ServiceTestsBase
             question.Id,
             otherUser.Id,
             CancellationToken.None))
-            .Throws<UnauthorizedAccessException>()
+            .Throws<ForbiddenException>()
             .WithMessage("Only the room owner can delete questions");
     }
 

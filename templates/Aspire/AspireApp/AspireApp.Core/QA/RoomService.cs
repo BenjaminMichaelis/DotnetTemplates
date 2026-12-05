@@ -53,7 +53,7 @@ public class RoomService(IDbContextFactory<ApplicationDbContext> contextFactory)
 
         if (exists)
         {
-            throw new InvalidOperationException($"A room with the name '{friendlyName}' already exists.");
+            throw new ConflictException($"A room with the name '{friendlyName}' already exists.");
         }
 
         var room = new Room
@@ -78,11 +78,11 @@ public class RoomService(IDbContextFactory<ApplicationDbContext> contextFactory)
             .AsTracking()
             .Include(r => r.CurrentQuestion)
             .FirstOrDefaultAsync(r => r.Id == roomId, cancellationToken)
-            ?? throw new InvalidOperationException("Room not found");
+            ?? throw new NotFoundException("Room not found");
 
         if (room.CreatedByUserId != userId)
         {
-            throw new UnauthorizedAccessException("Only the room owner can set the current question");
+            throw new ForbiddenException("Only the room owner can set the current question");
         }
 
         // If questionId is provided, verify it belongs to this room and is approved
@@ -90,11 +90,11 @@ public class RoomService(IDbContextFactory<ApplicationDbContext> contextFactory)
         {
             var question = await context.Questions
                 .FirstOrDefaultAsync(q => q.Id == questionId.Value && q.RoomId == roomId, cancellationToken)
-                ?? throw new InvalidOperationException("Question not found or does not belong to this room");
+                ?? throw new NotFoundException("Question not found or does not belong to this room");
 
             if (!question.IsApproved)
             {
-                throw new InvalidOperationException("Only approved questions can be set as current");
+                throw new ConflictException("Only approved questions can be set as current");
             }
             room.CurrentQuestion = question;
         }
@@ -115,11 +115,11 @@ public class RoomService(IDbContextFactory<ApplicationDbContext> contextFactory)
         var room = await context.Rooms
             .Include(r => r.Questions)
             .FirstOrDefaultAsync(r => r.Id == roomId, cancellationToken)
-            ?? throw new InvalidOperationException("Room not found");
+            ?? throw new NotFoundException("Room not found");
 
         if (room.CreatedByUserId != userId)
         {
-            throw new UnauthorizedAccessException("Only the room owner can delete the room");
+            throw new ForbiddenException("Only the room owner can delete the room");
         }
 
         // Manually delete all questions first (due to Restrict delete behavior)
