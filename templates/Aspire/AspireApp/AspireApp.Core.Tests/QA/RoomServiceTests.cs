@@ -1,4 +1,6 @@
+using AspireApp.Core.Hubs;
 using AspireApp.Core.QA;
+using AspireApp.Data;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -180,6 +182,7 @@ public class RoomServiceTests : ServiceTestsBase
             var updatedRoom = await context.Rooms.SingleAsync(x => x.Id == room.Id);
             await Assert.That(updatedRoom!.CurrentQuestionId).IsEqualTo(question.Id);
         });
+        Mocker.Verify<IRoomNotifier>(x => x.CurrentQuestionChangedAsync(room.Id, It.Is<Question>(q => q.Id == question.Id)), Times.Once());
     }
 
     [Test]
@@ -205,6 +208,7 @@ public class RoomServiceTests : ServiceTestsBase
             var updatedRoom = await context.Rooms.SingleAsync(x => x.Id == room.Id);
             await Assert.That(updatedRoom!.CurrentQuestionId).IsNull();
         });
+        Mocker.Verify<IRoomNotifier>(x => x.CurrentQuestionChangedAsync(room.Id, null), Times.Once());
     }
 
     [Test]

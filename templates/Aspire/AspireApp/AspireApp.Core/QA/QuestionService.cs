@@ -1,12 +1,13 @@
 using System.Collections.Concurrent;
 
+using AspireApp.Core.Hubs;
 using AspireApp.Data;
 
 using Microsoft.EntityFrameworkCore;
 
 namespace AspireApp.Core.QA;
 
-public class QuestionService(IDbContextFactory<ApplicationDbContext> contextFactory) : IQuestionService
+public class QuestionService(IDbContextFactory<ApplicationDbContext> contextFactory, IRoomNotifier notifier) : IQuestionService
 {
     //TODO: This does not horizontally scale
     private static readonly ConcurrentDictionary<string, DateTimeOffset> _lastSubmissionTimes = new();
@@ -61,6 +62,7 @@ public class QuestionService(IDbContextFactory<ApplicationDbContext> contextFact
 
         context.Questions.Add(question);
         await context.SaveChangesAsync(cancellationToken);
+        await notifier.QuestionSubmittedAsync(question);
 
         return question;
     }
@@ -106,7 +108,7 @@ public class QuestionService(IDbContextFactory<ApplicationDbContext> contextFact
 
         question.IsApproved = true;
         await context.SaveChangesAsync(cancellationToken);
-
+        await notifier.QuestionApprovedAsync(question);
     }
 
     public async Task MarkAsAnsweredAsync(Guid questionId, string userId, CancellationToken cancellationToken)
@@ -126,7 +128,7 @@ public class QuestionService(IDbContextFactory<ApplicationDbContext> contextFact
 
         question.IsAnswered = true;
         await context.SaveChangesAsync(cancellationToken);
-
+        await notifier.QuestionAnsweredAsync(question);
     }
 
     public async Task DeleteQuestionAsync(Guid questionId, string userId, CancellationToken cancellationToken)
@@ -146,6 +148,7 @@ public class QuestionService(IDbContextFactory<ApplicationDbContext> contextFact
 
         context.Questions.Remove(question);
         await context.SaveChangesAsync(cancellationToken);
+        await notifier.QuestionDeletedAsync(question.RoomId, question.Id);
     }
 
     public Task<bool> CanSubmitQuestionAsync(string clientId)

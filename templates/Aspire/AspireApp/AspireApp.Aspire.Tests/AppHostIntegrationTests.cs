@@ -27,6 +27,20 @@ public class AppHostIntegrationTests(AppFixture fixture)
     }
 
     /// <summary>
+    /// Verifies that the backend serves the SignalR room hub the web app connects to for live updates.
+    /// A successful negotiate proves the hub is registered and mapped at the path the client uses.
+    /// </summary>
+    [Test]
+    public async Task RoomHubNegotiateReturnsSuccess()
+    {
+        using var client = fixture.CreateHttpClient("AspireApp-backend", "http");
+
+        using var response = await client.PostAsync("/hubs/room/negotiate?negotiateVersion=1", content: null);
+
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+    }
+
+    /// <summary>
     /// Verifies that the AppHost can resolve the database connection string.
     /// This validates that resource orchestration and connection string injection are configured correctly.
     /// </summary>
