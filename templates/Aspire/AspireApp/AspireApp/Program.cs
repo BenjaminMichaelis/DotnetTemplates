@@ -1,6 +1,7 @@
 using System.Text;
 
 using AspireApp.Core;
+using AspireApp.Core.Hubs;
 using AspireApp.Data;
 using AspireApp.Middleware;
 
@@ -150,6 +151,7 @@ app.UseAuthorization();
 app.MapGet("/", () => "API is running.");
 
 app.MapControllers();
+app.MapHub<RoomHub>(RoomHub.Path);
 
 app.Run();
 

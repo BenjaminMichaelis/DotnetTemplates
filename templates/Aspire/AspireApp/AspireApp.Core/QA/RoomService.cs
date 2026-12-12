@@ -1,10 +1,11 @@
+using AspireApp.Core.Hubs;
 using AspireApp.Data;
 
 using Microsoft.EntityFrameworkCore;
 
 namespace AspireApp.Core.QA;
 
-public class RoomService(IDbContextFactory<ApplicationDbContext> contextFactory) : IRoomService
+public class RoomService(IDbContextFactory<ApplicationDbContext> contextFactory, IRoomNotifier notifier) : IRoomService
 {
     public async Task<IEnumerable<Room>> GetAllRoomsAsync()
     {
@@ -105,7 +106,7 @@ public class RoomService(IDbContextFactory<ApplicationDbContext> contextFactory)
 
         room.CurrentQuestionId = questionId;
         await context.SaveChangesAsync(cancellationToken);
-
+        await notifier.CurrentQuestionChangedAsync(room.Id, room.CurrentQuestion);
     }
 
     public async Task DeleteRoomAsync(Guid roomId, string userId, CancellationToken cancellationToken)

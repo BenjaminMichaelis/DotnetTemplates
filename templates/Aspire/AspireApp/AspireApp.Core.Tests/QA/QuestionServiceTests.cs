@@ -1,4 +1,6 @@
+using AspireApp.Core.Hubs;
 using AspireApp.Core.QA;
+using AspireApp.Data;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -92,6 +94,7 @@ public sealed class QuestionServiceTests : ServiceTestsBase
             var savedQuestion = await context.Questions.SingleAsync(x => x.Id == result.Id);
             await Assert.That(savedQuestion).IsNotNull();
         });
+        Mocker.Verify<IRoomNotifier>(x => x.QuestionSubmittedAsync(It.Is<Question>(q => q.Id == result.Id)), Times.Once());
     }
 
     [Test]
@@ -182,6 +185,7 @@ public sealed class QuestionServiceTests : ServiceTestsBase
             var approvedQuestion = await context.Questions.FindAsync(question.Id);
             await Assert.That(approvedQuestion!.IsApproved).IsTrue();
         });
+        Mocker.Verify<IRoomNotifier>(x => x.QuestionApprovedAsync(It.Is<Question>(q => q.Id == question.Id && q.IsApproved)), Times.Once());
     }
 
     [Test]
@@ -212,6 +216,7 @@ public sealed class QuestionServiceTests : ServiceTestsBase
             CancellationToken.None))
             .Throws<ForbiddenException>()
             .WithMessage("Only the room owner can approve questions");
+        Mocker.Verify<IRoomNotifier>(x => x.QuestionApprovedAsync(It.IsAny<Question>()), Times.Never());
     }
 
     [Test]
@@ -229,6 +234,7 @@ public sealed class QuestionServiceTests : ServiceTestsBase
             var answeredQuestion = await context.Questions.FindAsync(question.Id);
             await Assert.That(answeredQuestion!.IsAnswered).IsTrue();
         });
+        Mocker.Verify<IRoomNotifier>(x => x.QuestionAnsweredAsync(It.Is<Question>(q => q.Id == question.Id && q.IsAnswered)), Times.Once());
     }
 
     [Test]
@@ -277,6 +283,7 @@ public sealed class QuestionServiceTests : ServiceTestsBase
             var deletedQuestion = await context.Questions.FirstOrDefaultAsync(x => x.Id == question.Id);
             await Assert.That(deletedQuestion).IsNull();
         });
+        Mocker.Verify<IRoomNotifier>(x => x.QuestionDeletedAsync(room.Id, question.Id), Times.Once());
     }
 
     [Test]

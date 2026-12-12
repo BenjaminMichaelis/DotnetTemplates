@@ -1,3 +1,4 @@
+using AspireApp.Core.Hubs;
 using AspireApp.Core.QA;
 using AspireApp.Data;
 
@@ -73,6 +74,11 @@ public static class DependencyInjection
         {
             builder.Services.AddScoped<IRoomService, RoomService>();
             builder.Services.AddScoped<IQuestionService, QuestionService>();
+
+            // Live updates for the web app: the services raise room changes and RoomHub pushes them to clients.
+            // Map the hub with app.MapHub<RoomHub>(RoomHub.Path).
+            builder.Services.AddSignalR();
+            builder.Services.AddSingleton<IRoomNotifier, RoomHubNotifier>();
 
             return builder;
         }
