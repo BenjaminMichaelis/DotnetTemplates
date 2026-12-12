@@ -63,8 +63,9 @@ else
     }
 }
 
-var backend = builder.AddProject<Projects.AspireApp>(
+var backend = builder.AddDotnetProject(
         "AspireApp-backend",
+        "../AspireApp/AspireApp.csproj",
         options => options.ExcludeLaunchProfile = true)
     .WaitFor(db)
     .PublishAsAzureContainerApp((infra, app) => app.Template.Scale.MaxReplicas = 1);

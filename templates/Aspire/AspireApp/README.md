@@ -70,7 +70,7 @@ Both options together:
 
 ## Running locally
 
-The AppHost uses NuGet-restored orchestration dependencies, so `dotnet run` and IDE launches do not require an Aspire CLI bundle. Only the ASPIRE010 warning is suppressed; other build diagnostics remain enabled. The Aspire CLI is required for the `aspire` commands below.
+The AppHost is a standard `Microsoft.NET.Sdk` project that references `Aspire.Hosting.AppHost` and `Aspire.Hosting.Dotnet`. Aspire 17 requires the Aspire CLI bundle for C# AppHosts, so install the Aspire CLI (see https://aspire.dev/get-started/install-cli/), or run `dotnet tool restore` to get the version pinned in `.config/dotnet-tools.json`. If no `aspire` command is on `PATH`, `dotnet run` and IDE launches fall back to the matching `Aspire.Cli` package through `dnx`.
 
 With the React frontend, install Node.js 24 and the pnpm version pinned in `AspireApp.Web/package.json`. From the solution root:
 
@@ -156,7 +156,7 @@ docker run -p 8080:8080 \
 - All secrets must be injected via environment variables or a secrets manager (Azure Key Vault, Kubernetes secrets, etc.)
 
 ### Aspire vs. standalone Docker
-When running with `aspire run`, the AppHost uses `AddProject<Projects.AspireApp>` and Aspire handles container publishing automatically (no Dockerfile required). The `Dockerfile` is for non-Aspire workflows only.
+When running with `aspire run`, the AppHost uses `AddDotnetProject` and Aspire handles container publishing automatically (no Dockerfile required). The `Dockerfile` is for non-Aspire workflows only.
 
 The included GitHub Actions workflow uses Docker Buildx with GitHub Actions cache (`cache-from`/`cache-to`) and BuildKit cache-mount persistence for faster repeat builds in CI.
 

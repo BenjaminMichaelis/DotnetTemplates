@@ -63,8 +63,9 @@ else
     }
 }
 
-var backend = builder.AddProject<Projects.MinimalApi>(
+var backend = builder.AddDotnetProject(
         "MinimalApi-backend",
+        "../MinimalApi/MinimalApi.csproj",
         options => options.ExcludeLaunchProfile = true)
     .WaitFor(db)
     .PublishAsAzureContainerApp((infra, app) => app.Template.Scale.MaxReplicas = 1);
