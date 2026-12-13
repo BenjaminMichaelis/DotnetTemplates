@@ -12,7 +12,7 @@ An [Aspire](https://aspire.dev) app with a C# AppHost and a Go REST API on Postg
 | Migrations | [goose](https://github.com/pressly/goose), embedded in the binary. Locally a separate resource applies them before the API starts; deployed, the API applies them at startup |
 | Telemetry | OpenTelemetry traces, metrics and logs (`log/slog`), shown in the Aspire dashboard |
 | Tests | Standard `testing` package, plus [Testcontainers](https://golang.testcontainers.org) for PostgreSQL. `GoApi.AppHost.Tests` ([TUnit.Aspire](https://tunit.dev/docs/examples/aspire)) tests the whole app end to end |
-| Quality gates | golangci-lint (strict), gofumpt, `go vet`, govulncheck, `go test -race`, a coverage threshold, and [nilaway](https://github.com/uber-go/nilaway) nil checks (advisory) |
+| Quality gates | golangci-lint (strict), gofumpt, `go vet`, govulncheck, `go test -race`, a coverage threshold, and [nilaway](https://github.com/uber-go/nilaway) nil checks |
 
 ## Prerequisites
 
@@ -101,7 +101,7 @@ Taskfile.yml          Task runner
 
 `.github/workflows/build-and-test.yml` runs on every push and pull request to `main`, and fails on any finding:
 
-- **api:** tidy modules, up-to-date generated code, `go vet`, golangci-lint, govulncheck, then the tests with the race detector. Failed tests show as annotations on the pull request, and their logs are uploaded. Coverage must meet `api/.testcoverage.yml` (generated code is left out); the summary is on the run's page, with a Cobertura report as an artifact. nilaway runs too but doesn't fail the build yet, because it is still experimental.
+- **api:** tidy modules, up-to-date generated code, `go vet`, golangci-lint, govulncheck, nilaway, then the tests with the race detector. Failed tests show as annotations on the pull request, and their logs are uploaded. Coverage must meet `api/.testcoverage.yml` (generated code is left out); the summary is on the run's page, with a Cobertura report as an artifact. nilaway is the Go counterpart of C# nullable warnings as errors: it follows nil values across function calls. It has no per-line suppression, so fix a finding with an explicit nil check; if it is wrong about correct code, exclude that file with `-exclude-errors-in-files` in the workflow and `Taskfile.yml`, and say why in a comment. Upstream still calls it experimental.
 - **apphost:** strict formatting, a build with warnings as errors, and the AppHost tests.
 - **image:** builds the API's container image the way `aspire deploy` does, without pushing it.
 

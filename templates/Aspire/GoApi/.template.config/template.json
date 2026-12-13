@@ -11,7 +11,6 @@
   "name": "Benjamin Michaelis Aspire Go API",
   "description": "Creates an Aspire app with a C# AppHost and a Go REST API on PostgreSQL (pgx, sqlc, goose, oapi-codegen, OpenTelemetry), with strict golangci-lint, govulncheck and CI gates.",
   "shortName": "bmichaelis.aspire.goapi",
-  "icon": "favicon.ico",
   "tags": {
     "language": "C#",
     "type": "solution"

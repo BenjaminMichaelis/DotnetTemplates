@@ -212,7 +212,6 @@ jobs:
         run: |
           go tool "-modfile=tools/go.mod" govulncheck ./...
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          # Advisory in generated projects, but the template's own code must stay clean.
           $modulePath = go list -m
           go tool "-modfile=tools/go.mod" nilaway "-include-pkgs=$modulePath" ./...
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

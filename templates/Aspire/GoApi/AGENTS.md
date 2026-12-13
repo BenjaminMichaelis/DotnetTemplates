@@ -61,7 +61,7 @@ IMPORTANT! Always prefer official documentation when available. The following si
 
 The API is written in Go. Follow these rules; CI enforces most of them.
 
-- Run `task check` before finishing any change. It runs the same gates as CI: tidy modules, up-to-date generated code, `go vet`, golangci-lint (lint and formatting), govulncheck, nilaway (advisory) and the tests with the coverage thresholds in `api/.testcoverage.yml`. After changing `GoApi.AppHost`, also run `dotnet test`.
+- Run `task check` before finishing any change. It runs the same gates as CI: tidy modules, up-to-date generated code, `go vet`, golangci-lint (lint and formatting), govulncheck, nilaway and the tests with the coverage thresholds in `api/.testcoverage.yml`. After changing `GoApi.AppHost`, also run `dotnet test`.
 - Add tests with new code so coverage stays above the thresholds; do not lower a threshold to make a change pass.
 - Never edit generated files: `internal/httpapi/api.gen.go` and the sqlc files in `internal/db` (`db.go`, `models.go`, `querier.go`, `*.sql.go`). Change the source and run `task generate`:
   - API changes start in `api/openapi.yaml`, then implement the new method on `TodoServer`-style handlers.
@@ -70,6 +70,7 @@ The API is written in Go. Follow these rules; CI enforces most of them.
 - Return errors with context (`fmt.Errorf("doing x: %w", err)`); never ignore an error. Handlers return problem details (RFC 9457); unexpected errors become a 500 with no internal detail.
 - Pass `*slog.Logger` and `context.Context` explicitly. Do not use slog's global logger.
 - Do not suppress a lint finding unless there is no better fix, and then only with `//nolint:<linter> // <reason>`.
+- Fix nilaway findings in the code (an explicit nil check, or return a value instead of nil). It has no `//nolint`; excluding a file is a last resort that needs the user's agreement.
 - Do not add an ORM or another PostgreSQL driver; the stack is pgx + sqlc (depguard enforces this).
 - Pin new code generators or CLI tools in `api/tools/go.mod` (`go get -tool -modfile=tools/go.mod <pkg>@<version>`), not in `api/go.mod`, and add the tool to the `allow` list for `/api/tools` in `.github/dependabot.yml` so Dependabot updates it. golangci-lint has its own module, `api/tools/lint/go.mod`.
 

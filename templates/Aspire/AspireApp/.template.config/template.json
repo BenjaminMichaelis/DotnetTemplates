@@ -11,7 +11,6 @@
   "name": "Benjamin Michaelis Aspire App",
   "description": "Creates a full-stack .NET Aspire solution with an ASP.NET Core Web API backend, optional Vue/React frontend, EF Core, ASP.NET Core Identity, and Azure deployment assets.",
   "shortName": "bmichaelis.aspire.app",
-  "icon": "favicon.ico",
   "tags": {
     "language": "C#",
     "type": "solution"

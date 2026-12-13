@@ -63,10 +63,9 @@ jobs:
         run: go tool -modfile=tools/go.mod govulncheck ./...
 
       # nilaway finds nil dereferences across function calls, the Go counterpart of C# nullable
-      # reference types. Upstream still calls it experimental, so findings are reported but don't
-      # fail the build yet. Remove continue-on-error to make it a gate.
-      - name: Check for nil dereferences (advisory)
-        continue-on-error: true
+      # reference types treated as errors. It has no per-line suppression: fix a finding with an
+      # explicit nil check, or as a last resort exclude a file with -exclude-errors-in-files.
+      - name: Check for nil dereferences
         run: go tool -modfile=tools/go.mod nilaway -include-pkgs="$(go list -m)" ./...
 
       # Integration tests start PostgreSQL with Testcontainers; GitHub's Ubuntu runners include Docker.

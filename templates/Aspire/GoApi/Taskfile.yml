@@ -42,7 +42,7 @@ tasks:
       - "{{.GOLANGCI_LINT}} run ./..."
 
   nilaway:
-    desc: Look for possible nil dereferences across functions (advisory in CI).
+    desc: Look for possible nil dereferences across functions.
     dir: api
     cmds:
       - "{{.GO_TOOL}} nilaway -include-pkgs=$(go list -m) ./..."
@@ -111,5 +111,4 @@ tasks:
       - "{{.GOLANGCI_LINT}} run ./..."
       - "{{.GO_TOOL}} govulncheck ./..."
       - task: nilaway
-        ignore_error: true
       - task: coverage
