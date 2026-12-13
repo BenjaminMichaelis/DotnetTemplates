@@ -4,5 +4,6 @@
     <File Path="Directory.Packages.props" />
     <File Path="global.json" />
   </Folder>
+  <Project Path="GoApi.AppHost.Tests/GoApi.AppHost.Tests.csproj" />
   <Project Path="GoApi.AppHost/GoApi.AppHost.csproj" />
 </Solution>

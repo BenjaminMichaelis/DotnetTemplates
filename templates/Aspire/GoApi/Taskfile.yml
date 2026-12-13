@@ -5,6 +5,10 @@ version: "3"
 vars:
   # Tools pinned in api/tools/go.mod. Run them through this so everyone uses the same version.
   GO_TOOL: go tool -modfile=tools/go.mod
+  # golangci-lint is pinned on its own in api/tools/lint/go.mod. The first run compiles it.
+  GOLANGCI_LINT: go tool -modfile=tools/lint/go.mod golangci-lint
+  # The race detector needs cgo, which Windows only has with a C compiler installed.
+  RACE: '{{if ne OS "windows"}}-race{{end}}'
 
 tasks:
   default:
@@ -29,26 +33,38 @@ tasks:
     desc: Format the Go code (gofumpt, goimports, golines).
     dir: api
     cmds:
-      - golangci-lint fmt ./...
+      - "{{.GOLANGCI_LINT}} fmt ./..."
 
   lint:
     desc: Run golangci-lint with the strict rules in api/.golangci.yml.
     dir: api
     cmds:
-      - golangci-lint run ./...
+      - "{{.GOLANGCI_LINT}} run ./..."
+
+  nilaway:
+    desc: Look for possible nil dereferences across functions (advisory in CI).
+    dir: api
+    cmds:
+      - "{{.GO_TOOL}} nilaway -include-pkgs=$(go list -m) ./..."
 
   test:
     desc: Run all tests. The integration tests start PostgreSQL in Docker.
     dir: api
     cmds:
-      # The race detector needs cgo, which Windows only has with a C compiler installed.
-      - go test {{if ne OS "windows"}}-race{{end}} -shuffle=on ./...
+      - go test {{.RACE}} -shuffle=on ./...
 
   test:short:
     desc: Run only the fast tests (no Docker).
     dir: api
     cmds:
       - go test -short -shuffle=on ./...
+
+  coverage:
+    desc: Run all tests with coverage and check the thresholds in api/.testcoverage.yml.
+    dir: api
+    cmds:
+      - go test {{.RACE}} -shuffle=on -coverpkg=./... -coverprofile=coverage.out ./...
+      - "{{.GO_TOOL}} go-test-coverage --config=.testcoverage.yml"
 
   vuln:
     desc: Check dependencies and the Go standard library for known vulnerabilities.
@@ -70,6 +86,7 @@ tasks:
     cmds:
       - go mod tidy -diff
       - cd tools && go mod tidy -diff
+      - cd tools/lint && go mod tidy -diff
       # Compare the files before and after `go generate`, so your own uncommitted edits don't count.
       # The snapshot includes the contents of new, untracked files.
       - |
@@ -91,6 +108,8 @@ tasks:
           exit 1
         fi
       - go vet ./...
-      - golangci-lint run ./...
+      - "{{.GOLANGCI_LINT}} run ./..."
       - "{{.GO_TOOL}} govulncheck ./..."
-      - go test {{if ne OS "windows"}}-race{{end}} -shuffle=on ./...
+      - task: nilaway
+        ignore_error: true
+      - task: coverage

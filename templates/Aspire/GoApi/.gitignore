@@ -486,6 +486,7 @@ $RECYCLE.BIN/
 *.test
 *.out
 coverage.*
+test-results/
 # Local Go workspace files; each developer can create their own.
 go.work
 go.work.sum

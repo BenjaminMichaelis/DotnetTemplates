@@ -102,6 +102,29 @@
         ]
       },
       "replaces": "goapi"
+    },
+    "appHostClassName": {
+      "type": "generated",
+      "generator": "regex",
+      "description": "The class Aspire generates for the AppHost (Projects.<name>_AppHost), named with Aspire's own rule: non-word characters become '_', and a digit that starts a dotted part gets a '_' before it.",
+      "parameters": {
+        "source": "name",
+        "steps": [
+          {
+            "regex": "((?<=\\.)|^)(?=\\d)",
+            "replacement": "_"
+          },
+          {
+            "regex": "\\W",
+            "replacement": "_"
+          },
+          {
+            "regex": "$",
+            "replacement": "_AppHost"
+          }
+        ]
+      },
+      "replaces": "GoApi_AppHost"
     }
   },
   "forms": {
@@ -115,7 +138,11 @@
         {
           "exclude": [
             "**/*.exe",
-            "**/coverage.out"
+            "**/coverage.out",
+            "**/coverage.cobertura.xml",
+            "**/test-results/**",
+            "**/TestResults/**",
+            "**/aspire-output/**"
           ]
         }
       ]

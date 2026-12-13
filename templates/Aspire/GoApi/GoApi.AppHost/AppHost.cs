@@ -6,7 +6,13 @@
 // (localhost when run, 0.0.0.0 when published) and, when published, generates a
 // Dockerfile for the service unless api/Dockerfile exists.
 
+using Microsoft.Extensions.Configuration;
+
 var builder = DistributedApplication.CreateBuilder(args);
+
+// The AppHost tests pass --EphemeralDatabase=true so each run gets a throwaway database
+// instead of the persistent container and the data volume your own runs use.
+var ephemeralDatabase = builder.Configuration.GetValue<bool>("EphemeralDatabase");
 
 builder.AddAzureContainerAppEnvironment("goapi-cae");
 
@@ -15,11 +21,17 @@ builder.AddAzureContainerAppEnvironment("goapi-cae");
 // (Microsoft Entra authentication needs an access token per connection; see README.)
 var postgres = builder.AddAzurePostgresFlexibleServer("goapi-postgres")
     .WithPasswordAuthentication()
-    .RunAsContainer(container => container
-        .WithLifetime(ContainerLifetime.Persistent)
-        .WithDataVolume("goapi-database")
+    .RunAsContainer(container =>
+    {
+        if (!ephemeralDatabase)
+        {
+            container.WithLifetime(ContainerLifetime.Persistent)
+                .WithDataVolume("goapi-database");
+        }
+
         // pgweb is a database viewer in the dashboard; start it when you need it.
-        .WithPgWeb(pgweb => pgweb.WithExplicitStart()));
+        container.WithPgWeb(pgweb => pgweb.WithExplicitStart());
+    });
 
 var database = postgres.AddDatabase("goapi-db");
 
@@ -29,10 +41,20 @@ var databaseUrl = builder.ExecutionContext.IsPublishMode
     ? ReferenceExpression.Create($"{database.Resource.UriExpression}?sslmode=verify-full")
     : database.Resource.UriExpression;
 
-var api = builder.AddGoApp("goapi-api", "../api", "./cmd/api")
+// When published, strip the symbol table and debug info from the binary (-s -w) for a
+// smaller image. Local runs keep them, so debuggers still work.
+var api = builder.AddGoApp(
+        "goapi-api",
+        "../api",
+        "./cmd/api",
+        ldFlags: builder.ExecutionContext.IsPublishMode ? "-s -w" : null)
     .WithHttpEndpoint(env: "PORT")
     .WithHttpHealthCheck("/health")
     .WithEnvironment("DATABASE_URL", databaseUrl)
+    // The generated Dockerfile's build stage matches the Go version in go.mod. Its runtime
+    // stage would use alpine:latest; stay on Alpine 3 so a new major version is a deliberate
+    // change. A digest pin would be more exact, but nothing would update it here.
+    .WithDockerfileBaseImage(runtimeImage: "alpine:3")
     .PublishAsAzureContainerApp((infra, app) => app.Template.Scale.MaxReplicas = 1);
 
 if (builder.ExecutionContext.IsPublishMode)

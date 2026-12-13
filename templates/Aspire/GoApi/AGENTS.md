@@ -61,7 +61,8 @@ IMPORTANT! Always prefer official documentation when available. The following si
 
 The API is written in Go. Follow these rules; CI enforces most of them.
 
-- Run `task check` before finishing any change. It runs the same gates as CI: tidy modules, up-to-date generated code, `go vet`, golangci-lint (lint and formatting), govulncheck and the tests.
+- Run `task check` before finishing any change. It runs the same gates as CI: tidy modules, up-to-date generated code, `go vet`, golangci-lint (lint and formatting), govulncheck, nilaway (advisory) and the tests with the coverage thresholds in `api/.testcoverage.yml`. After changing `GoApi.AppHost`, also run `dotnet test`.
+- Add tests with new code so coverage stays above the thresholds; do not lower a threshold to make a change pass.
 - Never edit generated files: `internal/httpapi/api.gen.go` and the sqlc files in `internal/db` (`db.go`, `models.go`, `querier.go`, `*.sql.go`). Change the source and run `task generate`:
   - API changes start in `api/openapi.yaml`, then implement the new method on `TodoServer`-style handlers.
   - Database queries go in `api/internal/db/queries/*.sql`.
@@ -70,6 +71,6 @@ The API is written in Go. Follow these rules; CI enforces most of them.
 - Pass `*slog.Logger` and `context.Context` explicitly. Do not use slog's global logger.
 - Do not suppress a lint finding unless there is no better fix, and then only with `//nolint:<linter> // <reason>`.
 - Do not add an ORM or another PostgreSQL driver; the stack is pgx + sqlc (depguard enforces this).
-- Pin new code generators or CLI tools in `api/tools/go.mod` (`go get -tool -modfile=tools/go.mod <pkg>@<version>`), not in `api/go.mod`.
+- Pin new code generators or CLI tools in `api/tools/go.mod` (`go get -tool -modfile=tools/go.mod <pkg>@<version>`), not in `api/go.mod`, and add the tool to the `allow` list for `/api/tools` in `.github/dependabot.yml` so Dependabot updates it. golangci-lint has its own module, `api/tools/lint/go.mod`.
 
 Style references, in order of precedence: [Effective Go](https://go.dev/doc/effective_go), [Go Code Review Comments](https://go.dev/wiki/CodeReviewComments), the [Google Go Style Guide](https://google.github.io/styleguide/go/) and the [Uber Go Style Guide](https://github.com/uber-go/guide/blob/master/style.md).
