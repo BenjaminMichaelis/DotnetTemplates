@@ -64,6 +64,13 @@
       "replaces": "MinimalApi-",
       "description": "Writes resource names such as MinimalApi-db with the project name's unsupported characters turned into hyphens instead of underscores, and with app- in front when it does not start with a letter, because Aspire, Azure and Docker resource names allow hyphens but not underscores."
     },
+    "lowerResourceNamePrefix": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "lowerResourceNamePrefix",
+      "replaces": "minimalapi-",
+      "description": "Lowercase form of resourceNamePrefix, for the Docker and GitHub Actions cache ids written as minimalapi-."
+    },
     "safeProjectName": {
       "type": "derived",
       "valueSource": "name",
@@ -98,14 +105,31 @@
       "pattern": "^(?=[^A-Za-z])",
       "replacement": "app-"
     },
+    "collapseHyphens": {
+      "identifier": "replace",
+      "pattern": "-{2,}",
+      "replacement": "-"
+    },
+    "trimTrailingHyphens": {
+      "identifier": "replace",
+      "pattern": "-+$",
+      "replacement": ""
+    },
     "appendHyphen": {
       "identifier": "replace",
       "pattern": "$",
       "replacement": "-"
     },
+    "lowerCase": {
+      "identifier": "lowerCase"
+    },
+    "lowerResourceNamePrefix": {
+      "identifier": "chain",
+      "steps": [ "resourceSafeCharacters", "startWithLetter", "collapseHyphens", "trimTrailingHyphens", "appendHyphen", "lowerCase" ]
+    },
     "resourceNamePrefix": {
       "identifier": "chain",
-      "steps": [ "resourceSafeCharacters", "startWithLetter", "appendHyphen" ]
+      "steps": [ "resourceSafeCharacters", "startWithLetter", "collapseHyphens", "trimTrailingHyphens", "appendHyphen" ]
     }
   },
   "sources": [

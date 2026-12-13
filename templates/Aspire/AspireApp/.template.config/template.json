@@ -108,6 +108,16 @@
       "pattern": "^(?=[^A-Za-z])",
       "replacement": "app-"
     },
+    "collapseHyphens": {
+      "identifier": "replace",
+      "pattern": "-{2,}",
+      "replacement": "-"
+    },
+    "trimTrailingHyphens": {
+      "identifier": "replace",
+      "pattern": "-+$",
+      "replacement": ""
+    },
     "appendHyphen": {
       "identifier": "replace",
       "pattern": "$",
@@ -115,7 +125,7 @@
     },
     "resourceNamePrefix": {
       "identifier": "chain",
-      "steps": [ "resourceSafeCharacters", "startWithLetter", "appendHyphen" ]
+      "steps": [ "resourceSafeCharacters", "startWithLetter", "collapseHyphens", "trimTrailingHyphens", "appendHyphen" ]
     }
   },
   "sources": [

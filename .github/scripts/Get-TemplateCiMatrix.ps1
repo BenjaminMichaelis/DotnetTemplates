@@ -26,6 +26,12 @@ function Get-TemplateParameter {
             continue
         }
 
+        # skipRestore only controls the restore post-action (exposed as --no-restore),
+        # and CI restores and builds every variant anyway, so it is not a variant.
+        if ($name -eq "skipRestore") {
+            continue
+        }
+
         $dataType = $symbol.datatype
         if ([string]::IsNullOrWhiteSpace($dataType)) {
             $dataType = $symbol.dataType

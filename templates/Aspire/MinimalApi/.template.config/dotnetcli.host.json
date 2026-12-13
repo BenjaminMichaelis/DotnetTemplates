@@ -10,6 +10,9 @@
     },
     "resourceNamePrefix": {
       "isHidden": true
+    },
+    "lowerResourceNamePrefix": {
+      "isHidden": true
     }
   }
 }
