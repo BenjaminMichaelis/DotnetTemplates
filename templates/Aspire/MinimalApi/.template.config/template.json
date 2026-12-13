@@ -51,6 +51,33 @@
     }
   ],
   "symbols": {
+    "skipRestore": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "false",
+      "description": "If specified, skips the automatic restore of the solution on create."
+    },
+    "resourceNamePrefix": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "resourceNamePrefix",
+      "replaces": "MinimalApi-",
+      "description": "Writes resource names such as MinimalApi-db with the project name's unsupported characters turned into hyphens instead of underscores, and with app- in front when it does not start with a letter, because Aspire, Azure and Docker resource names allow hyphens but not underscores."
+    },
+    "lowerResourceNamePrefix": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "lowerResourceNamePrefix",
+      "replaces": "minimalapi-",
+      "description": "Lowercase form of resourceNamePrefix, for the Docker and GitHub Actions cache ids written as minimalapi-."
+    },
+    "safeProjectName": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "safeNamespace",
+      "fileRename": "MinimalApi",
+      "description": "Renames files and folders with the same identifier-safe name that the template writes into file contents (for example, My-App becomes My_App and 1App becomes _1App), so solution and project references resolve."
+    },
     "applicationInsights": {
       "type": "parameter",
       "datatype": "bool",
@@ -62,6 +89,47 @@
       "datatype": "bool",
       "defaultValue": "false",
       "description": "Add TUnit ASP.NET Core API integration tests and Aspire AppHost tests."
+    }
+  },
+  "forms": {
+    "safeNamespace": {
+      "identifier": "safe_namespace"
+    },
+    "resourceSafeCharacters": {
+      "identifier": "replace",
+      "pattern": "[^A-Za-z0-9-]",
+      "replacement": "-"
+    },
+    "startWithLetter": {
+      "identifier": "replace",
+      "pattern": "^(?=[^A-Za-z])",
+      "replacement": "app-"
+    },
+    "collapseHyphens": {
+      "identifier": "replace",
+      "pattern": "-{2,}",
+      "replacement": "-"
+    },
+    "trimTrailingHyphens": {
+      "identifier": "replace",
+      "pattern": "-+$",
+      "replacement": ""
+    },
+    "appendHyphen": {
+      "identifier": "replace",
+      "pattern": "$",
+      "replacement": "-"
+    },
+    "lowerCase": {
+      "identifier": "lowerCase"
+    },
+    "lowerResourceNamePrefix": {
+      "identifier": "chain",
+      "steps": [ "resourceSafeCharacters", "startWithLetter", "collapseHyphens", "trimTrailingHyphens", "appendHyphen", "lowerCase" ]
+    },
+    "resourceNamePrefix": {
+      "identifier": "chain",
+      "steps": [ "resourceSafeCharacters", "startWithLetter", "collapseHyphens", "trimTrailingHyphens", "appendHyphen" ]
     }
   },
   "sources": [
