@@ -1,0 +1,96 @@
+# Task runner for the template: https://taskfile.dev (install: winget install Task.Task, or brew install go-task).
+# `task --list` shows every task. `task check` runs the same gates as CI.
+version: "3"
+
+vars:
+  # Tools pinned in api/tools/go.mod. Run them through this so everyone uses the same version.
+  GO_TOOL: go tool -modfile=tools/go.mod
+
+tasks:
+  default:
+    desc: Run every check CI runs.
+    cmds:
+      - task: check
+
+  run:
+    desc: Start the app with Aspire (Postgres, migrations, API and the dashboard).
+    cmds:
+      # Uses the Aspire CLI version pinned in .config/dotnet-tools.json.
+      - dotnet tool restore
+      - dotnet aspire run
+
+  generate:
+    desc: Regenerate the sqlc database code and the OpenAPI server code.
+    dir: api
+    cmds:
+      - go generate ./...
+
+  fmt:
+    desc: Format the Go code (gofumpt, goimports, golines).
+    dir: api
+    cmds:
+      - golangci-lint fmt ./...
+
+  lint:
+    desc: Run golangci-lint with the strict rules in api/.golangci.yml.
+    dir: api
+    cmds:
+      - golangci-lint run ./...
+
+  test:
+    desc: Run all tests. The integration tests start PostgreSQL in Docker.
+    dir: api
+    cmds:
+      # The race detector needs cgo, which Windows only has with a C compiler installed.
+      - go test {{if ne OS "windows"}}-race{{end}} -shuffle=on ./...
+
+  test:short:
+    desc: Run only the fast tests (no Docker).
+    dir: api
+    cmds:
+      - go test -short -shuffle=on ./...
+
+  vuln:
+    desc: Check dependencies and the Go standard library for known vulnerabilities.
+    dir: api
+    cmds:
+      - "{{.GO_TOOL}} govulncheck ./..."
+
+  migration:new:
+    desc: "Create a migration: task migration:new -- add_due_date"
+    dir: api
+    requires:
+      vars: [CLI_ARGS]
+    cmds:
+      - "{{.GO_TOOL}} goose -dir internal/db/migrations -s create {{.CLI_ARGS}} sql"
+
+  check:
+    desc: Fail on anything CI would fail on.
+    dir: api
+    cmds:
+      - go mod tidy -diff
+      - cd tools && go mod tidy -diff
+      # Compare the files before and after `go generate`, so your own uncommitted edits don't count.
+      # The snapshot includes the contents of new, untracked files.
+      - |
+        if ! git rev-parse --git-dir > /dev/null 2>&1; then
+          echo "task check compares generated code with git. Run 'git init' first."
+          exit 1
+        fi
+        snapshot() {
+          git status --porcelain -- .
+          git diff -- .
+          # Hash each file by itself: --stdin-paths would read the paths from the repository root.
+          git ls-files --others --exclude-standard -- . | while IFS= read -r file; do git hash-object -- "$file"; done
+        }
+        before="$(snapshot)"
+        go generate ./...
+        after="$(snapshot)"
+        if [ "$before" != "$after" ]; then
+          echo "Generated code was out of date and has now been regenerated. Review and commit it."
+          exit 1
+        fi
+      - go vet ./...
+      - golangci-lint run ./...
+      - "{{.GO_TOOL}} govulncheck ./..."
+      - go test {{if ne OS "windows"}}-race{{end}} -shuffle=on ./...

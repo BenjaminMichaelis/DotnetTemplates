@@ -17,6 +17,7 @@ updates:
       - "/templates/Quickstart/ConsoleApp/.github/workflows"
       - "/templates/Aspire/MinimalApi/.github/workflows"
       - "/templates/Aspire/AspireApp/.github/workflows"
+      - "/templates/Aspire/GoApi/.github/workflows"
       - "/.github/actions/setup-template-test"
       - "/.github/actions/trx-playlist"
     schedule:
@@ -27,7 +28,7 @@ updates:
             - "*-artifact"
 
 
-# Library.NuGet, Library.DotnetTool, Quickstart, Aspire.MinimalApi, and AspireApp Templates
+# Library.NuGet, Library.DotnetTool, Quickstart, Aspire.MinimalApi, AspireApp, and Aspire.GoApi Templates
   - package-ecosystem: "nuget"
     directories:
       - "/"
@@ -37,6 +38,7 @@ updates:
       - "/templates/Quickstart/ConsoleApp"
       - "/templates/Aspire/MinimalApi"
       - "/templates/Aspire/AspireApp"
+      - "/templates/Aspire/GoApi"
     schedule:
       interval: "weekly"
     groups:
@@ -55,8 +57,24 @@ updates:
       - "/templates/Library/DotnetTool"
       - "/templates/Quickstart/BenchmarkApp"
       - "/templates/Quickstart/ConsoleApp"
+      - "/templates/Aspire/GoApi"
     schedule:
       interval: "weekly"
+
+# Go modules in the Aspire.GoApi template: the service and its pinned code generators and checkers
+  - package-ecosystem: "gomod"
+    directories:
+      - "/templates/Aspire/GoApi/api"
+      - "/templates/Aspire/GoApi/api/tools"
+    schedule:
+      interval: "weekly"
+    groups:
+      opentelemetry:
+        patterns:
+          - "go.opentelemetry.io/*"
+      go-modules:
+        patterns:
+          - "*"
 
 # Docker and dotnet SDK grouped into one PR
   - package-ecosystem: "docker"

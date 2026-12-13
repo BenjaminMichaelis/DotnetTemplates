@@ -1,0 +1,6 @@
+# Aspire builds the container image from this folder (see the AppHost).
+# Leave out what the image doesn't need, so it builds faster and changes less often.
+tools/
+**/*_test.go
+coverage.*
+.golangci.yml

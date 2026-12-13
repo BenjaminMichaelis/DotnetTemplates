@@ -10,6 +10,7 @@ This repository builds and publishes `BenjaminMichaelis.Dotnet.Templates`, a NuG
 - `templates/Quickstart/ConsoleApp` contains the `bmichaelis.quickstart.consoleapp` template.
 - `templates/Quickstart/BenchmarkApp` contains the `bmichaelis.quickstart.benchmarkconsole` template.
 - `templates/Aspire/MinimalApi` contains the `bmichaelis.aspire.minimalapi` template.
+- `templates/Aspire/GoApi` contains the `bmichaelis.aspire.goapi` template: a Go API (in `api/`) run by a C# Aspire AppHost. Its Go code is checked by `go mod tidy -diff`, a generated-code diff, `go vet`, golangci-lint, govulncheck, and `go test -race`, not by MSBuild warnings.
 - Each template has a `.template.config/template.json` file that controls `dotnet new` metadata, symbols, and conditional file inclusion.
 
 ## Development workflow

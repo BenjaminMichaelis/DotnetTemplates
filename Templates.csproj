@@ -31,7 +31,7 @@
     <PackageReference Include="Microsoft.TemplateEngine.Tasks" Version="7.0.120" PrivateAssets="all" IsImplicitlyDefined="true" />
     <None Include="NuGetIcon.png" Pack="true" PackagePath="\" />
     <None Include="./README.md" Pack="true" PackagePath="\"/>
-    <Content Include="templates\**\*" Exclude="templates\**\bin\**;templates\**\obj\**;templates\**\.vs\**" />
+    <Content Include="templates\**\*" Exclude="templates\**\bin\**;templates\**\obj\**;templates\**\.vs\**;templates\**\node_modules\**" />
     <Compile Remove="**\*" />
   </ItemGroup>
 

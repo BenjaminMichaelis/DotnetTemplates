@@ -49,6 +49,7 @@ Use the short name after `bmichaelis.`:
 | `quickstart.consoleapp` | [templates/Quickstart/ConsoleApp](./templates/Quickstart/ConsoleApp/README.md) |
 | `quickstart.benchmarkconsole` | [templates/Quickstart/BenchmarkApp](./templates/Quickstart/BenchmarkApp/README.md) |
 | `aspire.minimalapi` | [templates/Aspire/MinimalApi](./templates/Aspire/MinimalApi/README.md) |
+| `aspire.goapi` | [templates/Aspire/GoApi](./templates/Aspire/GoApi/README.md) (Go service with a C# Aspire AppHost; needs Go installed) |
 
 ## Update installed templates
 
@@ -99,6 +100,7 @@ Remove the local install:
 - `templates/Quickstart/ConsoleApp`: `bmichaelis.quickstart.consoleapp`
 - `templates/Quickstart/BenchmarkApp`: `bmichaelis.quickstart.benchmarkconsole`
 - `templates/Aspire/MinimalApi`: `bmichaelis.aspire.minimalapi`
+- `templates/Aspire/GoApi`: `bmichaelis.aspire.goapi`
 
 ## Adding a new template
 

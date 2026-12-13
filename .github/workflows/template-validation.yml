@@ -94,10 +94,18 @@ jobs:
             Where-Object { (Get-Content $_.FullName -Raw) -match "EntityFrameworkCore\.Design" -and
                            (Test-Path (Join-Path $_.DirectoryName "Migrations")) }).Count -gt 0
           $hasDockerfile = (@(Get-ChildItem -Recurse -Filter "Dockerfile" -ErrorAction SilentlyContinue)).Count -gt 0
+          # The Go service's module is the shallowest go.mod; nested ones (such as tools/go.mod) belong to it.
+          $goModule = Get-ChildItem -Recurse -Filter "go.mod" -ErrorAction SilentlyContinue |
+            Sort-Object { $_.FullName.Split([IO.Path]::DirectorySeparatorChar).Count } |
+            Select-Object -First 1
+          $goModuleDir = if ($goModule) {
+            [IO.Path]::GetRelativePath((Get-Location).Path, $goModule.DirectoryName).Replace('\', '/')
+          } else { "" }
 
           "has_aspire_host=$($hasAspireHost.ToString().ToLower())" >> $env:GITHUB_OUTPUT
           "has_ef_migrations=$($hasEfMigrations.ToString().ToLower())" >> $env:GITHUB_OUTPUT
           "has_dockerfile=$($hasDockerfile.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          "go_module_dir=$goModuleDir" >> $env:GITHUB_OUTPUT
 
           $solutionPath = if ($hasSln) { "$projectName.sln" } elseif ($hasSlnx) { "$projectName.slnx" } else { $null }
           if ($solutionPath) {
@@ -117,7 +125,7 @@ jobs:
               if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
               dotnet test --project $testProj.FullName --no-build --results-directory trx-data ${{ matrix.reportTrxArgs }}
             }
-          } else {
+          } elseif (-not $solutionPath) {
             dotnet build "$projectName/$projectName.csproj" ${{ inputs.warnings_as_errors_msbuild_args }}
           }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -149,6 +157,62 @@ jobs:
             dotnet pack "$projectName/$projectName.csproj" --configuration Release ${{ inputs.warnings_as_errors_msbuild_args }} -o ./NuGet
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
+
+      # Go has no warnings to treat as errors, so each check fails the job on any finding.
+      # These mirror the generated project's own build-and-test workflow.
+      - name: Setup Go
+        if: steps.validate.outputs.go_module_dir != ''
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: ${{ inputs.output_dir_prefix }}-${{ matrix.variant }}/${{ steps.validate.outputs.go_module_dir }}/go.mod
+          cache-dependency-path: ${{ inputs.output_dir_prefix }}-${{ matrix.variant }}/**/go.sum
+
+      - name: Check Go modules, generated code, and vet
+        id: go-checks
+        if: steps.validate.outputs.go_module_dir != ''
+        working-directory: ${{ inputs.output_dir_prefix }}-${{ matrix.variant }}/${{ steps.validate.outputs.go_module_dir }}
+        run: |
+          foreach ($goMod in Get-ChildItem -Recurse -Filter "go.mod") {
+            Push-Location $goMod.DirectoryName
+            go mod tidy -diff
+            if ($LASTEXITCODE -ne 0) { throw "go.mod or go.sum in $($goMod.DirectoryName) is not tidy." }
+            Pop-Location
+          }
+
+          # The generated project is not a git repository, so compare against a copy.
+          $before = Join-Path $env:RUNNER_TEMP "go-before-generate"
+          Remove-Item $before -Recurse -Force -ErrorAction Ignore
+          Copy-Item -Path . -Destination $before -Recurse -Force
+          go generate ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git diff --no-index --exit-code -- $before .
+          if ($LASTEXITCODE -ne 0) { throw "Generated Go code is out of date; regenerate it in the template." }
+
+          go vet ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          # Use the golangci-lint version the generated workflow pins, so the two can't drift apart.
+          $workflow = Get-Content "${{ github.workspace }}/${{ inputs.output_dir_prefix }}-${{ matrix.variant }}/.github/workflows/build-and-test.yml" -Raw
+          $lintVersion = [regex]::Match($workflow, '(?m)^\s*version:\s*(v\d+\.\d+\.\d+)\s*$').Groups[1].Value
+          if (-not $lintVersion) { throw "Could not find the golangci-lint version in the generated workflow." }
+          "golangci_lint_version=$lintVersion" >> $env:GITHUB_OUTPUT
+
+      - name: Lint and format check Go code
+        if: steps.validate.outputs.go_module_dir != ''
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: ${{ steps.go-checks.outputs.golangci_lint_version }}
+          working-directory: ${{ inputs.output_dir_prefix }}-${{ matrix.variant }}/${{ steps.validate.outputs.go_module_dir }}
+
+      - name: Check Go code for known vulnerabilities and run tests
+        if: steps.validate.outputs.go_module_dir != ''
+        working-directory: ${{ inputs.output_dir_prefix }}-${{ matrix.variant }}/${{ steps.validate.outputs.go_module_dir }}
+        run: |
+          go tool -modfile=tools/go.mod govulncheck ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Integration tests start PostgreSQL with Testcontainers; GitHub's Ubuntu runners include Docker.
+          go test -race -shuffle=on ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Typecheck, lint, and test generated frontend
         if: inputs.template_short_name == 'aspire.app' && !contains(matrix.args, '--frontend none')

@@ -1,0 +1,13 @@
+# oapi-codegen turns ../../openapi.yaml into a typed server interface.
+# Regenerate with `task generate` (or `go generate ./...`). Never edit api.gen.go.
+# Docs: https://github.com/oapi-codegen/oapi-codegen
+package: httpapi
+output: api.gen.go
+generate:
+  models: true
+  std-http-server: true
+  strict-server: true
+  embedded-spec: true
+output-options:
+  # Generate Go-style names such as ID instead of Id.
+  name-normalizer: ToCamelCaseWithInitialisms

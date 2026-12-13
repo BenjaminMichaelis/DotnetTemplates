@@ -1,0 +1,92 @@
+name: Build and Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Go has no compiler warnings to turn into errors. Instead, every check below
+  # fails the build on any finding, which is the Go equivalent of
+  # TreatWarningsAsErrors in the .NET templates.
+  api:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: api/go.mod
+          cache-dependency-path: |
+            api/go.sum
+            api/tools/go.sum
+
+      - name: Check go.mod and go.sum are tidy
+        run: |
+          go mod tidy -diff
+          (cd tools && go mod tidy -diff)
+
+      - name: Check generated code is up to date
+        run: |
+          go generate ./...
+          # --porcelain also lists new files, such as a new *.sql.go from a new query file.
+          if [ -n "$(git status --porcelain -- .)" ]; then
+            git status --short -- .
+            echo "::error::Generated code is out of date. Run 'task generate' and commit the result."
+            exit 1
+          fi
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Lint and format check
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.16.0
+          working-directory: api
+
+      - name: Check for known vulnerabilities
+        run: go tool -modfile=tools/go.mod govulncheck ./...
+
+      # Integration tests start PostgreSQL with Testcontainers; GitHub's Ubuntu runners include Docker.
+      - name: Test
+        run: go test -race -shuffle=on -coverprofile=coverage.out ./...
+
+      - name: Upload code coverage
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: go-coverage
+          path: api/coverage.out
+          if-no-files-found: ignore
+
+  apphost:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore -warnaserror -p:CodeAnalysisTreatWarningsAsErrors=true -p:TreatWarningsAsErrors=true
+
+      - name: Enforce formatting
+        run: .\.github\scripts\Invoke-DotNetFormatStrict.ps1 -DiscoverFromCurrentDirectory
+
+      - name: Build
+        run: dotnet build -warnaserror -p:CodeAnalysisTreatWarningsAsErrors=true -p:TreatWarningsAsErrors=true --no-restore --configuration Release

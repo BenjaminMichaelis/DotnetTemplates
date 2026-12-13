@@ -1,0 +1,8 @@
+# Go: gofmt formats with tabs, and CI checks formatting with golangci-lint.
+[{*.go,go.mod,go.sum}]
+indent_style = tab
+indent_size = 4
+
+[*.{yml,yaml}]
+indent_style = space
+indent_size = 2

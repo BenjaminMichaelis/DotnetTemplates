@@ -1,0 +1,160 @@
+openapi: 3.0.3
+info:
+  title: Todo API
+  version: 1.0.0
+  description: >-
+    The API contract. Edit this file first, then run `task generate` to
+    regenerate the Go server interface in internal/httpapi/api.gen.go.
+paths:
+  /api/todos:
+    get:
+      operationId: listTodos
+      summary: List all todos.
+      responses:
+        "200":
+          description: The todos, oldest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Todo"
+    post:
+      operationId: createTodo
+      summary: Create a todo.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewTodo"
+      responses:
+        "201":
+          description: The created todo.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Todo"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+  /api/todos/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    get:
+      operationId: getTodo
+      summary: Get a todo by ID.
+      responses:
+        "200":
+          description: The todo.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Todo"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      operationId: updateTodo
+      summary: Replace a todo's title and completion state.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateTodo"
+      responses:
+        "200":
+          description: The updated todo.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Todo"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: deleteTodo
+      summary: Delete a todo.
+      responses:
+        "204":
+          description: The todo was deleted.
+        "404":
+          $ref: "#/components/responses/NotFound"
+components:
+  responses:
+    BadRequest:
+      description: The request was not valid.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    NotFound:
+      description: The resource does not exist.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+  schemas:
+    Todo:
+      type: object
+      required: [id, title, completed, createdAt, updatedAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        title:
+          type: string
+        completed:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    NewTodo:
+      type: object
+      # Reject unknown fields, so a misspelled field is an error instead of being ignored.
+      additionalProperties: false
+      required: [title]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+          # At least one character that is not whitespace.
+          pattern: '\S'
+    UpdateTodo:
+      type: object
+      # Reject unknown fields, so a misspelled field is an error instead of being ignored.
+      additionalProperties: false
+      required: [title, completed]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+          # At least one character that is not whitespace.
+          pattern: '\S'
+        completed:
+          type: boolean
+    Problem:
+      description: An RFC 9457 problem details object.
+      type: object
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
