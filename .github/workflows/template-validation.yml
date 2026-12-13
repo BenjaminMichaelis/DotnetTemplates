@@ -172,10 +172,15 @@ jobs:
         run: |
           $appHostProj = Get-ChildItem -Recurse -Filter "*.AppHost.csproj" | Select-Object -First 1
           if (-not $appHostProj) { throw "AppHost project not found" }
-          $manifestPath = Join-Path (Get-Location).Path "aspire-manifest.json"
+          $manifestDir = Join-Path (Get-Location).Path "aspire-manifest"
+          $manifestPath = Join-Path $manifestDir "aspire-manifest.json"
           dotnet build $appHostProj.FullName ${{ inputs.warnings_as_errors_msbuild_args }}
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet run --project $appHostProj.FullName --no-build -- --publisher manifest --output-path $manifestPath
+          # Aspire 17 C# AppHosts run through the Aspire CLI, which refuses publish mode under `dotnet run`.
+          # Use the CLI version pinned in the generated .config/dotnet-tools.json.
+          dotnet tool restore
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet aspire do publish-manifest --apphost $appHostProj.FullName --no-build --non-interactive --output-path $manifestDir
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (-not (Test-Path $manifestPath)) {
             throw "Aspire manifest smoke check failed: $manifestPath was not created."
