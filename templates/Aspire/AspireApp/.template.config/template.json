@@ -51,6 +51,26 @@
     }
   ],
   "symbols": {
+    "skipRestore": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "false",
+      "description": "If specified, skips the automatic restore of the solution on create."
+    },
+    "resourceNamePrefix": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "resourceNamePrefix",
+      "replaces": "AspireApp-",
+      "description": "Writes resource names such as AspireApp-db with the project name's unsupported characters turned into hyphens instead of underscores, and with app- in front when it does not start with a letter, because Aspire, Azure and Docker resource names allow hyphens but not underscores."
+    },
+    "safeProjectName": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "safeNamespace",
+      "fileRename": "AspireApp",
+      "description": "Renames files and folders with the same identifier-safe name that the template writes into file contents (for example, My-App becomes My_App and 1App becomes _1App), so solution and project references resolve."
+    },
     "frontend": {
       "type": "parameter",
       "datatype": "choice",
@@ -72,6 +92,30 @@
       "datatype": "bool",
       "defaultValue": "false",
       "description": "Add Aspire integration tests using TUnit. Tests validate that the AppHost starts successfully and services respond to requests."
+    }
+  },
+  "forms": {
+    "safeNamespace": {
+      "identifier": "safe_namespace"
+    },
+    "resourceSafeCharacters": {
+      "identifier": "replace",
+      "pattern": "[^A-Za-z0-9-]",
+      "replacement": "-"
+    },
+    "startWithLetter": {
+      "identifier": "replace",
+      "pattern": "^(?=[^A-Za-z])",
+      "replacement": "app-"
+    },
+    "appendHyphen": {
+      "identifier": "replace",
+      "pattern": "$",
+      "replacement": "-"
+    },
+    "resourceNamePrefix": {
+      "identifier": "chain",
+      "steps": [ "resourceSafeCharacters", "startWithLetter", "appendHyphen" ]
     }
   },
   "sources": [
