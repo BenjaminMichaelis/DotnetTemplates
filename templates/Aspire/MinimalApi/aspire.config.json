@@ -1,0 +1,5 @@
+{
+  "appHost": {
+    "path": "MinimalApi.AppHost/MinimalApi.AppHost.csproj"
+  }
+}
