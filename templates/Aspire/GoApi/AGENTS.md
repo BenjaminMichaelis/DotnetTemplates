@@ -69,6 +69,8 @@ The API is written in Go. Follow these rules; CI enforces most of them.
   - Schema changes are new goose migrations: `task migration:new -- <name>`. Never edit a migration that has been merged.
 - Return errors with context (`fmt.Errorf("doing x: %w", err)`); never ignore an error. Handlers return problem details (RFC 9457); unexpected errors become a 500 with no internal detail.
 - Pass `*slog.Logger` and `context.Context` explicitly. Do not use slog's global logger.
+- Never start a goroutine without knowing what stops it. Give it an owner that waits for it on shutdown, and stop it through context cancellation. For concurrent work that must finish together, use `golang.org/x/sync/errgroup` (`errgroup.WithContext`, and `SetLimit` to bound it) instead of bare `go` statements and `sync.WaitGroup`.
+- Keep interfaces small and declare them in the package that uses them, not the one that implements them. Accept interfaces and return concrete types. Add an interface only when a second implementation or a test needs one.
 - Do not suppress a lint finding unless there is no better fix, and then only with `//nolint:<linter> // <reason>`.
 - Fix nilaway findings in the code (an explicit nil check, or return a value instead of nil). It has no `//nolint`; excluding a file is a last resort that needs the user's agreement.
 - Do not add an ORM or another PostgreSQL driver; the stack is pgx + sqlc (depguard enforces this).
