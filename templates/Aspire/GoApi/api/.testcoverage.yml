@@ -1,0 +1,19 @@
+# Coverage gate for the API, checked by `task coverage` and CI with go-test-coverage:
+# https://github.com/vladopajic/go-test-coverage
+# Raise the thresholds as the project grows; lower one only with a reason.
+profile: coverage.out
+
+threshold:
+  # Every package must reach this.
+  package: 50
+  # The module as a whole must reach this.
+  total: 70
+
+exclude:
+  # Go counts generated code; leave it out, since it is tested through the code that uses it.
+  # Paths are relative to the module root.
+  paths:
+    - \.gen\.go$ # oapi-codegen
+    - ^internal/db/(db|models|querier)\.go$ # sqlc
+    - ^internal/db/.*\.sql\.go$ # sqlc
+    - ^cmd/ # the main packages; their logic is exercised through the packages they call

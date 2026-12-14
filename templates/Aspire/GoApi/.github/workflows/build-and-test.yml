@@ -1,0 +1,195 @@
+name: Build and Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Go has no compiler warnings to turn into errors. Instead, every check below
+  # fails the build on any finding, which is the Go equivalent of
+  # TreatWarningsAsErrors in the .NET templates.
+  api:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: api/go.mod
+          cache-dependency-path: api/**/go.sum
+
+      - name: Check go.mod and go.sum are tidy
+        run: |
+          go mod tidy -diff
+          (cd tools && go mod tidy -diff)
+          (cd tools/lint && go mod tidy -diff)
+
+      - name: Check generated code is up to date
+        run: |
+          go generate ./...
+          # --porcelain also lists new files, such as a new *.sql.go from a new query file.
+          if [ -n "$(git status --porcelain -- .)" ]; then
+            git status --short -- .
+            echo "::error::Generated code is out of date. Run 'task generate' and commit the result."
+            exit 1
+          fi
+
+      - name: Vet
+        run: go vet ./...
+
+      # golangci-lint is pinned in tools/lint/go.mod, where Dependabot updates it.
+      # The action installs the release binary of that version.
+      - name: Read golangci-lint version
+        id: golangci-lint
+        run: echo "version=$(go list -modfile=tools/lint/go.mod -m -f '{{.Version}}' github.com/golangci/golangci-lint/v2)" >> "$GITHUB_OUTPUT"
+
+      - name: Lint and format check
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: ${{ steps.golangci-lint.outputs.version }}
+          working-directory: api
+
+      - name: Check for known vulnerabilities
+        run: go tool -modfile=tools/go.mod govulncheck ./...
+
+      # nilaway finds nil dereferences across function calls, the Go counterpart of C# nullable
+      # reference types treated as errors. It has no per-line suppression: fix a finding with an
+      # explicit nil check, or as a last resort exclude a file with -exclude-errors-in-files.
+      - name: Check for nil dereferences
+        run: go tool -modfile=tools/go.mod nilaway -include-pkgs="$(go list -m)" ./...
+
+      # Integration tests start PostgreSQL with Testcontainers; GitHub's Ubuntu runners include Docker.
+      # gotestsum runs go test and writes JUnit and JSON reports. --max-fails stops a badly broken
+      # run early, like dotnet test --maximum-failed-tests. Failed tests are not retried, so flaky
+      # tests stay visible; see --rerun-fails in https://github.com/gotestyourself/gotestsum.
+      # -coverpkg counts code that tests reach in other packages, too.
+      - name: Test
+        run: >-
+          go tool -modfile=tools/go.mod gotestsum
+          --format testname --max-fails 10
+          --junitfile test-results/junit.xml --jsonfile test-results/test-output.json
+          -- -race -shuffle=on -coverpkg=./... -coverprofile=coverage.out ./...
+
+      - name: List failed tests
+        if: ${{ failure() && hashFiles('api/test-results/test-output.json') != '' }}
+        run: |
+          jq -r 'select(.Action == "fail" and .Test) | "\(.Package) \(.Test)"' test-results/test-output.json \
+            | sort -u | tee test-results/failed-tests.txt
+
+      # annotate_only needs no checks: write permission, so it also works for pull requests from forks.
+      - name: Annotate failed tests
+        if: ${{ !cancelled() && hashFiles('api/test-results/junit.xml') != '' }}
+        uses: mikepenz/action-junit-report@v6
+        with:
+          report_paths: api/test-results/junit.xml
+          annotate_only: true
+
+      - name: Upload test logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-logs
+          path: api/test-results/
+
+      # The thresholds and the generated files left out of them are in api/.testcoverage.yml.
+      - name: Check code coverage
+        run: |
+          status=0
+          {
+            echo '## Go code coverage'
+            echo '```'
+            go tool -modfile=tools/go.mod go-test-coverage --config=.testcoverage.yml || status=$?
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      # Cobertura, the format the .NET templates upload, for coverage tools and reports.
+      - name: Convert coverage to Cobertura
+        if: ${{ !cancelled() && hashFiles('api/coverage.out') != '' }}
+        run: go tool -modfile=tools/go.mod gocover-cobertura -ignore-gen-files < coverage.out > coverage.cobertura.xml
+
+      - name: Upload code coverage
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: go-coverage
+          path: |
+            api/coverage.out
+            api/coverage.cobertura.xml
+          if-no-files-found: ignore
+
+  apphost:
+    runs-on: ubuntu-latest
+    # The AppHost tests compile the Go service and pull PostgreSQL on a cold runner.
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      # The AppHost tests start the Go service with `go run`.
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: api/go.mod
+          cache-dependency-path: api/**/go.sum
+
+      - name: Restore
+        run: dotnet restore -warnaserror -p:CodeAnalysisTreatWarningsAsErrors=true -p:TreatWarningsAsErrors=true
+
+      - name: Enforce formatting
+        run: .\.github\scripts\Invoke-DotNetFormatStrict.ps1 -DiscoverFromCurrentDirectory
+
+      - name: Build
+        run: dotnet build -warnaserror -p:CodeAnalysisTreatWarningsAsErrors=true -p:TreatWarningsAsErrors=true --no-restore --configuration Release
+
+      # Starts the whole app (PostgreSQL, migrations, the Go API) and tests it end to end,
+      # plus checks of the model that `aspire deploy` publishes.
+      - name: Test
+        run: dotnet test --no-build --configuration Release --maximum-failed-tests 10 --report-gh
+
+  # Builds the container image exactly as `aspire deploy` would, without pushing it anywhere,
+  # so a broken Dockerfile shows up here instead of during a deployment.
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Restore the Aspire CLI
+        run: dotnet tool restore
+
+      # Writes the Bicep and the generated Dockerfile; needs no Azure sign-in.
+      - name: Publish
+        run: dotnet aspire publish --output-path "${{ github.workspace }}/aspire-output" --non-interactive --nologo
+
+      - name: Build the container image
+        run: dotnet aspire do build --non-interactive --nologo
+
+      - name: Upload publish output
+        uses: actions/upload-artifact@v7
+        with:
+          name: aspire-output
+          path: aspire-output/
+          if-no-files-found: error

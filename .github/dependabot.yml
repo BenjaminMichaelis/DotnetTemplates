@@ -17,6 +17,7 @@ updates:
       - "/templates/Quickstart/ConsoleApp/.github/workflows"
       - "/templates/Aspire/MinimalApi/.github/workflows"
       - "/templates/Aspire/AspireApp/.github/workflows"
+      - "/templates/Aspire/GoApi/.github/workflows"
       - "/.github/actions/setup-template-test"
       - "/.github/actions/trx-playlist"
     schedule:
@@ -27,7 +28,7 @@ updates:
             - "*-artifact"
 
 
-# Library.NuGet, Library.DotnetTool, Quickstart, Aspire.MinimalApi, and AspireApp Templates
+# Library.NuGet, Library.DotnetTool, Quickstart, Aspire.MinimalApi, AspireApp, and Aspire.GoApi Templates
   - package-ecosystem: "nuget"
     directories:
       - "/"
@@ -37,6 +38,7 @@ updates:
       - "/templates/Quickstart/ConsoleApp"
       - "/templates/Aspire/MinimalApi"
       - "/templates/Aspire/AspireApp"
+      - "/templates/Aspire/GoApi"
     schedule:
       interval: "weekly"
     groups:
@@ -55,8 +57,59 @@ updates:
       - "/templates/Library/DotnetTool"
       - "/templates/Quickstart/BenchmarkApp"
       - "/templates/Quickstart/ConsoleApp"
+      - "/templates/Aspire/GoApi"
     schedule:
       interval: "weekly"
+
+# Go modules in the Aspire.GoApi template: the service
+  - package-ecosystem: "gomod"
+    directory: "/templates/Aspire/GoApi/api"
+    schedule:
+      interval: "weekly"
+    groups:
+      opentelemetry:
+        patterns:
+          - "go.opentelemetry.io/*"
+      go-modules:
+        patterns:
+          - "*"
+
+# The template's pinned tools. `tool` directives are "// indirect" in go.mod, which
+# Dependabot skips by default, so allow the tools by name.
+  - package-ecosystem: "gomod"
+    directory: "/templates/Aspire/GoApi/api/tools"
+    schedule:
+      interval: "weekly"
+    allow:
+      - dependency-name: "github.com/boumenot/gocover-cobertura"
+        dependency-type: "all"
+      - dependency-name: "github.com/oapi-codegen/oapi-codegen/v2"
+        dependency-type: "all"
+      - dependency-name: "github.com/pressly/goose/v3"
+        dependency-type: "all"
+      - dependency-name: "github.com/sqlc-dev/sqlc"
+        dependency-type: "all"
+      - dependency-name: "github.com/vladopajic/go-test-coverage/v2"
+        dependency-type: "all"
+      - dependency-name: "go.uber.org/nilaway"
+        dependency-type: "all"
+      - dependency-name: "golang.org/x/vuln"
+        dependency-type: "all"
+      - dependency-name: "gotest.tools/gotestsum"
+        dependency-type: "all"
+    groups:
+      go-tools:
+        patterns:
+          - "*"
+
+# golangci-lint, in its own module; the template's workflows read the version from it
+  - package-ecosystem: "gomod"
+    directory: "/templates/Aspire/GoApi/api/tools/lint"
+    schedule:
+      interval: "weekly"
+    allow:
+      - dependency-name: "github.com/golangci/golangci-lint/v2"
+        dependency-type: "all"
 
 # Docker and dotnet SDK grouped into one PR
   - package-ecosystem: "docker"

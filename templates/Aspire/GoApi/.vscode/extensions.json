@@ -1,0 +1,8 @@
+{
+  "recommendations": [
+    "golang.go",
+    "microsoft-aspire.aspire-vscode",
+    "ms-dotnettools.csdevkit",
+    "task.vscode-task"
+  ]
+}

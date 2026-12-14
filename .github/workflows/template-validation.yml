@@ -70,6 +70,14 @@ jobs:
           npm install --global $package.packageManager
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      # The Go template's AppHost tests (run in the validate step) start the service with `go run`.
+      - name: Setup Go
+        if: inputs.template_short_name == 'aspire.goapi'
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: templates/Aspire/GoApi/api/go.mod
+          cache-dependency-path: templates/Aspire/GoApi/api/**/go.sum
+
       - name: Validate template (${{ matrix.variant }})
         id: validate
         env:
@@ -94,10 +102,18 @@ jobs:
             Where-Object { (Get-Content $_.FullName -Raw) -match "EntityFrameworkCore\.Design" -and
                            (Test-Path (Join-Path $_.DirectoryName "Migrations")) }).Count -gt 0
           $hasDockerfile = (@(Get-ChildItem -Recurse -Filter "Dockerfile" -ErrorAction SilentlyContinue)).Count -gt 0
+          # The Go service's module is the shallowest go.mod; nested ones (such as tools/go.mod) belong to it.
+          $goModule = Get-ChildItem -Recurse -Filter "go.mod" -ErrorAction SilentlyContinue |
+            Sort-Object { $_.FullName.Split([IO.Path]::DirectorySeparatorChar).Count } |
+            Select-Object -First 1
+          $goModuleDir = if ($goModule) {
+            [IO.Path]::GetRelativePath((Get-Location).Path, $goModule.DirectoryName).Replace('\', '/')
+          } else { "" }
 
           "has_aspire_host=$($hasAspireHost.ToString().ToLower())" >> $env:GITHUB_OUTPUT
           "has_ef_migrations=$($hasEfMigrations.ToString().ToLower())" >> $env:GITHUB_OUTPUT
           "has_dockerfile=$($hasDockerfile.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          "go_module_dir=$goModuleDir" >> $env:GITHUB_OUTPUT
 
           $solutionPath = if ($hasSln) { "$projectName.sln" } elseif ($hasSlnx) { "$projectName.slnx" } else { $null }
           if ($solutionPath) {
@@ -117,7 +133,7 @@ jobs:
               if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
               dotnet test --project $testProj.FullName --no-build --results-directory trx-data ${{ matrix.reportTrxArgs }}
             }
-          } else {
+          } elseif (-not $solutionPath) {
             dotnet build "$projectName/$projectName.csproj" ${{ inputs.warnings_as_errors_msbuild_args }}
           }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -149,6 +165,61 @@ jobs:
             dotnet pack "$projectName/$projectName.csproj" --configuration Release ${{ inputs.warnings_as_errors_msbuild_args }} -o ./NuGet
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
+
+      # Go has no warnings to treat as errors, so each check fails the job on any finding.
+      # These mirror the generated project's own build-and-test workflow.
+      # Quote arguments such as "-modfile=tools/go.mod": PowerShell splits an unquoted
+      # argument that starts with "-" at the first ".".
+      - name: Check Go modules, generated code, and vet
+        id: go-checks
+        if: steps.validate.outputs.go_module_dir != ''
+        working-directory: ${{ inputs.output_dir_prefix }}-${{ matrix.variant }}/${{ steps.validate.outputs.go_module_dir }}
+        run: |
+          foreach ($goMod in Get-ChildItem -Recurse -Filter "go.mod") {
+            Push-Location $goMod.DirectoryName
+            go mod tidy -diff
+            if ($LASTEXITCODE -ne 0) { throw "go.mod or go.sum in $($goMod.DirectoryName) is not tidy." }
+            Pop-Location
+          }
+
+          # The generated project is not a git repository, so compare against a copy.
+          $before = Join-Path $env:RUNNER_TEMP "go-before-generate"
+          Remove-Item $before -Recurse -Force -ErrorAction Ignore
+          Copy-Item -Path . -Destination $before -Recurse -Force
+          go generate ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git diff --no-index --exit-code -- $before .
+          if ($LASTEXITCODE -ne 0) { throw "Generated Go code is out of date; regenerate it in the template." }
+
+          go vet ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          # The generated project pins golangci-lint in tools/lint/go.mod; lint with that version.
+          $lintVersion = go list "-modfile=tools/lint/go.mod" -m -f "{{.Version}}" github.com/golangci/golangci-lint/v2
+          if ($LASTEXITCODE -ne 0 -or -not $lintVersion) { throw "Could not read the golangci-lint version from tools/lint/go.mod." }
+          "golangci_lint_version=$lintVersion" >> $env:GITHUB_OUTPUT
+
+      - name: Lint and format check Go code
+        if: steps.validate.outputs.go_module_dir != ''
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: ${{ steps.go-checks.outputs.golangci_lint_version }}
+          working-directory: ${{ inputs.output_dir_prefix }}-${{ matrix.variant }}/${{ steps.validate.outputs.go_module_dir }}
+
+      - name: Check Go code for vulnerabilities and nil dereferences, then test with coverage
+        if: steps.validate.outputs.go_module_dir != ''
+        working-directory: ${{ inputs.output_dir_prefix }}-${{ matrix.variant }}/${{ steps.validate.outputs.go_module_dir }}
+        run: |
+          go tool "-modfile=tools/go.mod" govulncheck ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $modulePath = go list -m
+          go tool "-modfile=tools/go.mod" nilaway "-include-pkgs=$modulePath" ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Integration tests start PostgreSQL with Testcontainers; GitHub's Ubuntu runners include Docker.
+          go tool "-modfile=tools/go.mod" gotestsum --format testname -- -race -shuffle=on "-coverpkg=./..." "-coverprofile=coverage.out" ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go tool "-modfile=tools/go.mod" go-test-coverage "--config=.testcoverage.yml"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Typecheck, lint, and test generated frontend
         if: inputs.template_short_name == 'aspire.app' && !contains(matrix.args, '--frontend none')

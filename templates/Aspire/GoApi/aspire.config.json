@@ -1,0 +1,5 @@
+{
+  "appHost": {
+    "path": "GoApi.AppHost/GoApi.AppHost.csproj"
+  }
+}

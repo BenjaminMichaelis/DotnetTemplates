@@ -342,6 +342,16 @@ foreach ($file in $templateFiles) {
     foreach ($combo in $deduped.Values) {
         $variants += @(New-StandardVariant -Combo $combo -ParamDefs $paramDefs)
     }
+    if ($shortName -eq "bmichaelis.aspire.goapi") {
+        # modulePath is a text parameter, which the matrix doesn't expand. Without this
+        # variant CI would only ever build the default module path, example.com/goapi.
+        $defaultVariant = $variants | Where-Object { $_.variant -eq "default" } | Select-Object -First 1
+        $variants += @([ordered]@{
+                variant       = "module-path"
+                args          = "--modulePath github.com/contoso/orders/api"
+                reportTrxArgs = $defaultVariant.reportTrxArgs
+            })
+    }
     $variants = @($variants | Sort-Object variant)
     if (-not $variants) {
         throw "No generated variants for '$shortName'"

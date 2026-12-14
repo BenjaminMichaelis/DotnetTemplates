@@ -1,0 +1,150 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "BenjaminMichaelis",
+  "classifications": [
+    "Common",
+    "Aspire",
+    "Web API",
+    "Go"
+  ],
+  "identity": "BenjaminMichaelis.Aspire.GoApi",
+  "name": "Benjamin Michaelis Aspire Go API",
+  "description": "Creates an Aspire app with a C# AppHost and a Go REST API on PostgreSQL (pgx, sqlc, goose, oapi-codegen, OpenTelemetry), with strict golangci-lint, govulncheck and CI gates.",
+  "shortName": "bmichaelis.aspire.goapi",
+  "tags": {
+    "language": "C#",
+    "type": "solution"
+  },
+  "preferNameDirectory": true,
+  "sourceName": "GoApi",
+  "primaryOutputs": [
+    {
+      "path": "GoApi.slnx"
+    },
+    {
+      "path": "GoApi.AppHost/GoApi.AppHost.csproj"
+    }
+  ],
+  "postActions": [
+    {
+      "condition": "(skipRestore != \"true\")",
+      "description": "Restore NuGet packages required by this solution.",
+      "manualInstructions": [
+        {
+          "text": "Run 'dotnet restore' in the created project directory."
+        }
+      ],
+      "actionId": "210D431B-A78B-4D2F-B762-4ED3E3EA9025",
+      "continueOnError": true,
+      "args": {
+        "files": [
+          "GoApi.AppHost/GoApi.AppHost.csproj"
+        ]
+      }
+    }
+  ],
+  "symbols": {
+    "modulePath": {
+      "type": "parameter",
+      "datatype": "text",
+      "defaultValue": "",
+      "description": "The Go module path, without spaces, such as github.com/your-org/your-repo/api. Defaults to example.com/<name in lowercase>."
+    },
+    "nameLower": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "lowerCase"
+    },
+    "defaultModulePath": {
+      "type": "generated",
+      "generator": "join",
+      "parameters": {
+        "symbols": [
+          {
+            "type": "const",
+            "value": "example.com/"
+          },
+          {
+            "type": "ref",
+            "value": "nameLower"
+          }
+        ]
+      }
+    },
+    "goModulePath": {
+      "type": "generated",
+      "generator": "coalesce",
+      "parameters": {
+        "sourceVariableName": "modulePath",
+        "fallbackVariableName": "defaultModulePath"
+      },
+      "replaces": "example.com/goapi"
+    },
+    "resourcePrefix": {
+      "type": "generated",
+      "generator": "regex",
+      "parameters": {
+        "source": "nameLower",
+        "steps": [
+          {
+            "regex": "[^a-z0-9]+",
+            "replacement": "-"
+          },
+          {
+            "regex": "^[^a-z]+",
+            "replacement": ""
+          },
+          {
+            "regex": "-+$",
+            "replacement": ""
+          }
+        ]
+      },
+      "replaces": "goapi"
+    },
+    "appHostClassName": {
+      "type": "generated",
+      "generator": "regex",
+      "description": "The class Aspire generates for the AppHost (Projects.<name>_AppHost), named with Aspire's own rule: non-word characters become '_', and a digit that starts a dotted part gets a '_' before it.",
+      "parameters": {
+        "source": "name",
+        "steps": [
+          {
+            "regex": "((?<=\\.)|^)(?=\\d)",
+            "replacement": "_"
+          },
+          {
+            "regex": "\\W",
+            "replacement": "_"
+          },
+          {
+            "regex": "$",
+            "replacement": "_AppHost"
+          }
+        ]
+      },
+      "replaces": "GoApi_AppHost"
+    }
+  },
+  "forms": {
+    "lowerCase": {
+      "identifier": "lowerCaseInvariant"
+    }
+  },
+  "sources": [
+    {
+      "modifiers": [
+        {
+          "exclude": [
+            "**/*.exe",
+            "**/coverage.out",
+            "**/coverage.cobertura.xml",
+            "**/test-results/**",
+            "**/TestResults/**",
+            "**/aspire-output/**"
+          ]
+        }
+      ]
+    }
+  ]
+}

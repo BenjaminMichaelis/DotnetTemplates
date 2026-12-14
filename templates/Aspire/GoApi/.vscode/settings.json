@@ -1,0 +1,15 @@
+{
+  // Format Go files on save with the same rules CI checks (see api/.golangci.yml).
+  "go.lintTool": "golangci-lint-v2",
+  "go.lintFlags": ["--path-mode=abs", "--fast-only"],
+  "gopls": {
+    "formatting.gofumpt": true,
+    "formatting.local": "example.com/goapi"
+  },
+  "[go]": {
+    "editor.formatOnSave": true,
+    "editor.codeActionsOnSave": {
+      "source.organizeImports": "explicit"
+    }
+  }
+}

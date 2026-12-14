@@ -131,6 +131,11 @@ foreach ($mainFile in $terraformMainFiles) {
   }
 }
 
+$goModuleDirectories = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+Get-ChildItem -Path $repoRoot -Recurse -File -Filter "go.mod" |
+  Where-Object { $_.FullName -notmatch '[\\/](bin|obj|\.git|node_modules)[\\/]' } |
+  ForEach-Object { Add-ExpectedDirectory $goModuleDirectories $_.DirectoryName }
+
 $workflowDirectories = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
 if (Get-ChildItem -Path (Join-Path $repoRoot ".github\workflows") -File |
   Where-Object { $_.Extension -in @(".yml", ".yaml") }) {
@@ -138,7 +143,11 @@ if (Get-ChildItem -Path (Join-Path $repoRoot ".github\workflows") -File |
 }
 
 Get-ChildItem -Path (Join-Path $repoRoot "templates") -Recurse -File |
-  Where-Object { $_.DirectoryName -match '[\\/]\.github[\\/]workflows$' -and $_.Extension -in @(".yml", ".yaml") } |
+  Where-Object {
+    $_.DirectoryName -match '[\\/]\.github[\\/]workflows$' -and
+    $_.Extension -in @(".yml", ".yaml") -and
+    $_.FullName -notmatch '[\\/]node_modules[\\/]'
+  } |
   ForEach-Object { Add-ExpectedDirectory $workflowDirectories $_.DirectoryName }
 
 Get-ChildItem -Path $repoRoot -Recurse -File |
@@ -152,4 +161,5 @@ Assert-DependabotCoverage "nuget" $nugetDirectories
 Assert-DependabotCoverage "dotnet-sdk" $sdkDirectories
 Assert-DependabotCoverage "docker" $dockerDirectories
 Assert-DependabotCoverage "terraform" $terraformDirectories
+Assert-DependabotCoverage "gomod" $goModuleDirectories
 Assert-DependabotCoverage "github-actions" $workflowDirectories
