@@ -1,7 +1,26 @@
-# Go: gofmt formats with tabs, and CI checks formatting with golangci-lint.
+# Go: gofmt formats with tabs, LF line endings and a final newline, and CI checks
+# formatting with golangci-lint. The Go toolchain doesn't read .editorconfig; these
+# settings only keep editors from writing something gofmt then has to change.
 [{*.go,go.mod,go.sum}]
 indent_style = tab
 indent_size = 4
+end_of_line = lf
+charset = utf-8
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+# Matches golines' max-len in api/.golangci.yml; editors show it as a ruler.
+[*.go]
+max_line_length = 120
+
+# Goose migrations and sqlc queries.
+[*.sql]
+indent_style = space
+indent_size = 2
+end_of_line = lf
+charset = utf-8
+insert_final_newline = true
+trim_trailing_whitespace = true
 
 [*.{yml,yaml}]
 indent_style = space
