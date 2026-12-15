@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>API reference</title>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script
+      src="https://cdn.jsdelivr.net/npm/@scalar/api-reference@1.88.0/dist/browser/standalone.js"
+      integrity="sha384-EqxZbpc6fWzLoOtNJjm24j61zNQ6Rx5036TDFn84mI+ScgpUOYBghjuYMGddOviy"
+      crossorigin="anonymous"></script>
+    <script>
+      Scalar.createApiReference('#app', {
+        url: '/openapi.json',
+        // Keep the page local: no usage telemetry, no AI chat that sends the spec to
+        // Scalar, and no developer toolbar (it offers to deploy the API to Scalar).
+        telemetry: false,
+        agent: { disabled: true },
+        showDeveloperTools: 'never',
+      })
+    </script>
+  </body>
+</html>

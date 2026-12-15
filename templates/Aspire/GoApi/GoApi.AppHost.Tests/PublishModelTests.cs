@@ -31,5 +31,8 @@ public class PublishModelTests
         await Assert.That(context.EnvironmentVariables["MIGRATE_ON_STARTUP"]).IsEqualTo("true");
         var databaseUrl = (ReferenceExpression)context.EnvironmentVariables["DATABASE_URL"];
         await Assert.That(databaseUrl.ValueExpression).EndsWith("?sslmode=verify-full");
+
+        // The API reference page loads its script from a public CDN; it's for local runs only.
+        await Assert.That(context.EnvironmentVariables.ContainsKey("API_REFERENCE")).IsFalse();
     }
 }
