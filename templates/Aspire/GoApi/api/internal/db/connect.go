@@ -7,11 +7,14 @@ package db
 import (
 	"context"
 	"embed"
+	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"time"
 
 	"github.com/exaring/otelpgx"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
@@ -21,6 +24,27 @@ import (
 //go:embed migrations/*.sql
 var migrationFiles embed.FS
 
+// Timeouts for the API's own connections, so a slow query or a blocked lock fails
+// instead of holding a request open. A value set in DATABASE_URL (for example
+// ?statement_timeout=60s) takes precedence.
+const (
+	queryStatementTimeout = "30s"
+	queryLockTimeout      = "5s"
+)
+
+// Migrations get no statement timeout, since a migration on a large table can take
+// a while, but each one gives up waiting for a table lock after migrationLockTimeout.
+// Without that, a migration queued behind a long-running query would block every
+// query that comes after it. A migration that times out is rolled back and retried.
+const (
+	migrationLockTimeout   = "5s"
+	migrationAttempts      = 5
+	migrationRetryInterval = 2 * time.Second
+)
+
+// lockNotAvailable is the PostgreSQL error code for a lock_timeout.
+const lockNotAvailable = "55P03"
+
 // Connect opens a pgx connection pool with OpenTelemetry tracing and metrics.
 func Connect(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 	cfg, err := pgxpool.ParseConfig(databaseURL)
@@ -28,6 +52,13 @@ func Connect(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 		return nil, fmt.Errorf("parse database url: %w", err)
 	}
 
+	setDefault(cfg.ConnConfig.RuntimeParams, "statement_timeout", queryStatementTimeout)
+	setDefault(cfg.ConnConfig.RuntimeParams, "lock_timeout", queryLockTimeout)
+
+	return newPool(ctx, cfg)
+}
+
+func newPool(ctx context.Context, cfg *pgxpool.Config) (*pgxpool.Pool, error) {
 	cfg.ConnConfig.Tracer = otelpgx.NewTracer()
 
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
@@ -43,12 +74,53 @@ func Connect(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 	return pool, nil
 }
 
+func setDefault(params map[string]string, name, value string) {
+	if _, ok := params[name]; !ok {
+		params[name] = value
+	}
+}
+
+// migrationOptions holds the settings tests shorten.
+type migrationOptions struct {
+	lockTimeout   string
+	attempts      int
+	retryInterval time.Duration
+}
+
 // Migrate applies every pending migration in internal/db/migrations.
-func Migrate(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger) error {
+// It opens its own connections, with the migration timeouts above.
+func Migrate(ctx context.Context, databaseURL string, logger *slog.Logger) error {
 	migrations, err := fs.Sub(migrationFiles, "migrations")
 	if err != nil {
 		return fmt.Errorf("open embedded migrations: %w", err)
 	}
+
+	return migrate(ctx, databaseURL, migrations, logger, migrationOptions{
+		lockTimeout:   migrationLockTimeout,
+		attempts:      migrationAttempts,
+		retryInterval: migrationRetryInterval,
+	})
+}
+
+func migrate(
+	ctx context.Context,
+	databaseURL string,
+	migrations fs.FS,
+	logger *slog.Logger,
+	opts migrationOptions,
+) error {
+	cfg, err := pgxpool.ParseConfig(databaseURL)
+	if err != nil {
+		return fmt.Errorf("parse database url: %w", err)
+	}
+	cfg.ConnConfig.RuntimeParams["statement_timeout"] = "0"
+	cfg.ConnConfig.RuntimeParams["lock_timeout"] = opts.lockTimeout
+
+	pool, err := newPool(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
 
 	sqlDB := stdlib.OpenDBFromPool(pool)
 	defer func() {
@@ -70,20 +142,49 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger) error
 		return fmt.Errorf("create migration provider: %w", err)
 	}
 
-	results, err := provider.Up(ctx)
-	if err != nil {
-		return fmt.Errorf("apply migrations: %w", err)
-	}
+	return upWithRetry(ctx, provider, logger, opts)
+}
 
+// upWithRetry applies the pending migrations. If one gives up waiting for a lock,
+// goose rolls it back; this waits a little longer each time and tries again.
+func upWithRetry(ctx context.Context, provider *goose.Provider, logger *slog.Logger, opts migrationOptions) error {
+	for attempt := 1; ; attempt++ {
+		results, err := provider.Up(ctx)
+		logApplied(ctx, logger, results)
+		if err == nil {
+			if len(results) == 0 {
+				logger.InfoContext(ctx, "database is up to date")
+			}
+			return nil
+		}
+
+		var pgErr *pgconn.PgError
+		if !errors.As(err, &pgErr) || pgErr.Code != lockNotAvailable || attempt >= opts.attempts {
+			return fmt.Errorf("apply migrations: %w", err)
+		}
+
+		wait := opts.retryInterval * time.Duration(attempt)
+		logger.WarnContext(ctx, "migration timed out waiting for a lock; retrying",
+			slog.Int("attempt", attempt),
+			slog.Duration("wait", wait),
+			slog.Any("error", err))
+
+		timer := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return fmt.Errorf("apply migrations: %w", ctx.Err())
+		case <-timer.C:
+		}
+	}
+}
+
+func logApplied(ctx context.Context, logger *slog.Logger, results []*goose.MigrationResult) {
 	for _, result := range results {
-		logger.InfoContext(ctx, "applied migration",
-			slog.String("source", result.Source.Path),
-			slog.Duration("duration", result.Duration))
+		if result.Error == nil {
+			logger.InfoContext(ctx, "applied migration",
+				slog.String("source", result.Source.Path),
+				slog.Duration("duration", result.Duration))
+		}
 	}
-
-	if len(results) == 0 {
-		logger.InfoContext(ctx, "database is up to date")
-	}
-
-	return nil
 }

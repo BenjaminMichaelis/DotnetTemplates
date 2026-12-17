@@ -81,17 +81,17 @@ func run() error {
 }
 
 func serveAPI(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
+	if cfg.MigrateOnStartup {
+		if err := db.Migrate(ctx, cfg.DatabaseURL, logger); err != nil {
+			return err
+		}
+	}
+
 	pool, err := db.Connect(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return err
 	}
 	defer pool.Close()
-
-	if cfg.MigrateOnStartup {
-		if migrateErr := db.Migrate(ctx, pool, logger); migrateErr != nil {
-			return migrateErr
-		}
-	}
 
 	apiHandler, err := httpapi.NewAPIHandler(httpapi.NewTodoServer(db.New(pool)), logger)
 	if err != nil {

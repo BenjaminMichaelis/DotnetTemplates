@@ -107,6 +107,7 @@ tasks:
           echo "Generated code was out of date and has now been regenerated. Review and commit it."
           exit 1
         fi
+      - "{{.GO_TOOL}} sqlc vet"
       - go vet ./...
       - "{{.GOLANGCI_LINT}} run ./..."
       - "{{.GO_TOOL}} govulncheck ./..."

@@ -2,12 +2,20 @@
 # The schema is read from the goose migrations, so the generated code always
 # matches the database the migrations create.
 # Regenerate with `task generate` (or `go generate ./...`). Never edit the generated files.
+# `task check` and CI also run `sqlc vet`, which applies the rules at the end of this file.
 # Docs: https://docs.sqlc.dev/en/stable/reference/config.html
 version: "2"
 sql:
   - engine: postgresql
     schema: internal/db/migrations
     queries: internal/db/queries
+    # Fail on a call to a function that doesn't exist, such as a misspelled lenght(title).
+    # Without this, sqlc types the result as interface{} and the query fails only when it runs.
+    strict_function_checks: true
+    rules:
+      - mutations-report-rows
+      - no-delete-without-where
+      - no-update-without-where
     gen:
       go:
         package: db
@@ -15,6 +23,25 @@ sql:
         sql_package: pgx/v5
         emit_interface: true
         emit_empty_slices: true
+        # Generate structs only for tables and enums that a query uses.
+        omit_unused_structs: true
         overrides:
           - db_type: timestamptz
             go_type: time.Time
+
+# Rules for `sqlc vet`. Each rule is a CEL expression; true means the query fails.
+# They read only the query text, so vet needs no database.
+# To skip a rule for one query, put `-- @sqlc-vet-disable <rule>` above it with a comment saying why.
+# Docs: https://docs.sqlc.dev/en/stable/howto/vet.html
+rules:
+  - name: mutations-report-rows
+    message: "Use :execrows (or :one/:many with RETURNING) for UPDATE and DELETE, so the caller can tell when no row matched"
+    rule: query.cmd == "exec" && query.sql.matches("(?is)^\\s*(update|delete)\\s")
+  # The two rules below match the query text, so they can't see a WHERE inside a
+  # subquery or CTE. Review those queries by hand.
+  - name: no-delete-without-where
+    message: "DELETE without WHERE deletes every row"
+    rule: query.sql.matches("(?is)^\\s*delete\\s") && !query.sql.matches("(?i)\\bwhere\\b")
+  - name: no-update-without-where
+    message: "UPDATE without WHERE changes every row"
+    rule: query.sql.matches("(?is)^\\s*update\\s") && !query.sql.matches("(?i)\\bwhere\\b")
