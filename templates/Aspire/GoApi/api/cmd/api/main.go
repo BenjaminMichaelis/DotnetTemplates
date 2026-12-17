@@ -100,6 +100,9 @@ func serveAPI(ctx context.Context, cfg config.Config, logger *slog.Logger) error
 
 	mux := http.NewServeMux()
 	mux.Handle("/", apiHandler)
+	if cfg.APIReference {
+		httpapi.RegisterAPIReference(mux, logger)
+	}
 
 	servers := []*http.Server{}
 	if cfg.HealthPort == 0 {

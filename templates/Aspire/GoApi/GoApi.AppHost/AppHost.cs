@@ -74,6 +74,11 @@ else
         .WaitFor(database);
 
     api.WaitForCompletion(migrations);
+
+    // Serve the Scalar API reference at /scalar, like the .NET templates do in
+    // development, and link to it from the API's row in the dashboard.
+    api.WithEnvironment("API_REFERENCE", "true")
+        .WithUrlForEndpoint("http", _ => new() { Url = "/scalar", DisplayText = "API reference" });
 }
 
 builder.Build().Run();

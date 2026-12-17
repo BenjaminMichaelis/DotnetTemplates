@@ -20,6 +20,17 @@ public class AppHostTests(AppHostFixture fixture)
     }
 
     [Test]
+    public async Task ApiReferenceIsServedInLocalRuns()
+    {
+        using var client = fixture.CreateHttpClient("goapi-api", "http");
+
+        using var response = await client.GetAsync(new Uri("/scalar", UriKind.Relative));
+
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+        await Assert.That(response.Content.Headers.ContentType?.MediaType).IsEqualTo("text/html");
+    }
+
+    [Test]
     public async Task MigrationsFinishSuccessfully()
     {
         var resourceEvent = await fixture.App.ResourceNotifications.WaitForResourceAsync(

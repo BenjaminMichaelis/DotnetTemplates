@@ -34,7 +34,7 @@ The Go tools need no install. The code generators and checkers (sqlc, goose, oap
 task run
 ```
 
-This starts PostgreSQL, runs the migrations, starts the API and opens the Aspire dashboard. The API's OpenAPI document is at `/openapi.json`.
+This starts PostgreSQL, runs the migrations, starts the API and opens the Aspire dashboard. The API's OpenAPI document is at `/openapi.json`, and an interactive API reference ([Scalar](https://scalar.com), as in the .NET templates) is at `/scalar`: follow the **API reference** link on the API in the dashboard.
 
 Start the project name with a letter and use letters, digits and dots, such as `TodoService` or `Contoso.Orders`. The name also becomes the Aspire resource names (`contoso-orders-api`) and the default Go module path (`example.com/contoso.orders`). Pass `--modulePath github.com/your-org/your-repo/api` to `dotnet new` to set the module path yourself.
 
@@ -62,6 +62,8 @@ Start the project name with a letter and use letters, digits and dots, such as `
 
 **Change the schema.** Run `task migration:new -- <name>`, write the `-- +goose Up` and `-- +goose Down` SQL, then `task generate` so sqlc sees the new schema. Never edit a migration that has already been merged.
 
+**Update the API reference page.** `api/internal/httpapi/reference.html` loads a pinned version of Scalar from jsDelivr with an integrity hash, and Dependabot doesn't update it. To move to a new version, change the version in the URL, then replace the hash with the one jsDelivr shows for that file (or `openssl dgst -sha384 -binary standalone.js | openssl base64 -A`). If the hash is wrong, the browser refuses the script and the page stays blank.
+
 Never edit the generated files (`api.gen.go`, and `db.go`, `models.go`, `querier.go`, `*.sql.go` in `internal/db`). CI regenerates them and fails if they differ.
 
 ## Layout
@@ -74,7 +76,7 @@ api/
   cmd/migrate/        Migration entry point (runs once, then exits)
   internal/config/    Settings from environment variables
   internal/db/        Connection pool, embedded migrations, sqlc queries
-  internal/httpapi/   HTTP handlers, validation, problem details, health checks
+  internal/httpapi/   HTTP handlers, validation, problem details, health checks, API reference page
   internal/telemetry/ OpenTelemetry setup (the Go counterpart of ServiceDefaults)
   openapi.yaml        API contract
   sqlc.yaml           sqlc settings
@@ -95,6 +97,7 @@ Taskfile.yml          Task runner
 | `HEALTH_PORT` | If set, serve `/health` and `/alive` only on this port | not set |
 | `SHUTDOWN_TIMEOUT` | Time allowed for in-flight requests on shutdown | `10s` |
 | `MIGRATE_ON_STARTUP` | Apply pending migrations before serving requests | `false` (`true` when published) |
+| `API_REFERENCE` | Serve the Scalar API reference at `/scalar` | `false` (`true` in `aspire run`, never when published) |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | Where to send telemetry; telemetry is off when unset | Aspire sets it |
 
 ## Continuous integration

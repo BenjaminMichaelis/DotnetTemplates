@@ -23,6 +23,9 @@ type Config struct {
 	// MigrateOnStartup makes the API apply pending migrations before it serves requests.
 	// The AppHost sets it when publishing to Azure, where no separate step runs them first.
 	MigrateOnStartup bool `env:"MIGRATE_ON_STARTUP"`
+	// APIReference serves the interactive API reference at /scalar.
+	// The AppHost sets it for local runs only, never when publishing.
+	APIReference bool `env:"API_REFERENCE"`
 	// ShutdownTimeout bounds how long in-flight requests get to finish.
 	ShutdownTimeout time.Duration `env:"SHUTDOWN_TIMEOUT" envDefault:"10s"`
 }
