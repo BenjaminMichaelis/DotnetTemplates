@@ -11,7 +11,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
-	"regexp"
+	"strings"
 	"time"
 
 	"github.com/exaring/otelpgx"
@@ -206,9 +206,6 @@ func logApplied(ctx context.Context, logger *slog.Logger, results []*goose.Migra
 	}
 }
 
-// noTransaction matches goose's annotation for a migration that runs outside a transaction.
-var noTransaction = regexp.MustCompile(`(?m)^\s*--\s*\+goose\s+NO TRANSACTION\b`)
-
 // retryable reports whether err is a lock timeout in a SQL migration that runs in a
 // transaction, so goose has rolled it back and running it again is safe.
 func retryable(migrations fs.FS, err error) bool {
@@ -228,5 +225,23 @@ func retryable(migrations fs.FS, err error) bool {
 		return false
 	}
 
-	return !noTransaction.Match(contents)
+	return !hasNoTransaction(string(contents))
+}
+
+// hasNoTransaction reports whether a SQL migration has a -- +goose NO TRANSACTION
+// annotation. It reads annotations the way goose v3 does: a line that starts with "--"
+// and contains "+goose", with the "--" and "+goose" removed and the rest compared
+// ignoring case.
+func hasNoTransaction(migration string) bool {
+	for line := range strings.Lines(migration) {
+		line = strings.TrimRight(line, "\r\n")
+		if !strings.HasPrefix(line, "--") || !strings.Contains(line, "+goose") {
+			continue
+		}
+		annotation := strings.Replace(strings.ReplaceAll(line, "--", ""), "+goose", "", 1)
+		if strings.EqualFold(strings.TrimSpace(annotation), "NO TRANSACTION") {
+			return true
+		}
+	}
+	return false
 }

@@ -29,3 +29,8 @@ func MigrateFS(
 		retryInterval: retryInterval,
 	})
 }
+
+// HasNoTransaction exposes hasNoTransaction to the tests.
+func HasNoTransaction(migration string) bool {
+	return hasNoTransaction(migration)
+}
