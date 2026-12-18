@@ -51,7 +51,7 @@ rules:
   # subquery or CTE satisfies them: review those queries by hand.
   - name: no-delete-without-where
     message: "DELETE needs a WHERE (and no $$ strings, nested comments or E'' strings, which this check can't read)"
-    rule: query.sql.matches("(?is)(^|\\))(?:\\s|/\\*.*?\\*/|--[^\\n]*(?:\\n|$))*(delete)\\b") && (!query.sql.matches("(?is)^(?:'[^']*'|\"[^\"]*\"|/\\*.*?\\*/|--[^\\n]*(?:\\n|$)|[^'\"/-]|/[^*'\"]|-[^-'\"])*\\bwhere\\b") || query.sql.matches("(?is)\\$[a-z_]*\\$|/\\*(?:[^*]|\\*+[^*/])*/\\*|\\be'"))
+    rule: query.sql.matches("(?is)(^|\\))(?:\\s|/\\*.*?\\*/|--[^\\n]*(?:\\n|$))*(delete)\\b") && (!query.sql.matches("(?is)^(?:'[^']*'|\"[^\"]*\"|/\\*.*?\\*/|--[^\\n]*(?:\\n|$)|[^'\"/-]|/[^*'\"]|-[^-'\"])*\\bwhere\\b") || query.sql.matches("(?is)\\$(?:[a-z_][a-z0-9_]*)?\\$|/\\*(?:[^*]|\\*+[^*/])*/\\*|\\be'"))
   - name: no-update-without-where
     message: "UPDATE needs a WHERE (and no $$ strings, nested comments or E'' strings, which this check can't read)"
-    rule: query.sql.matches("(?is)(^|\\))(?:\\s|/\\*.*?\\*/|--[^\\n]*(?:\\n|$))*(update)\\b") && (!query.sql.matches("(?is)^(?:'[^']*'|\"[^\"]*\"|/\\*.*?\\*/|--[^\\n]*(?:\\n|$)|[^'\"/-]|/[^*'\"]|-[^-'\"])*\\bwhere\\b") || query.sql.matches("(?is)\\$[a-z_]*\\$|/\\*(?:[^*]|\\*+[^*/])*/\\*|\\be'"))
+    rule: query.sql.matches("(?is)(^|\\))(?:\\s|/\\*.*?\\*/|--[^\\n]*(?:\\n|$))*(update)\\b") && (!query.sql.matches("(?is)^(?:'[^']*'|\"[^\"]*\"|/\\*.*?\\*/|--[^\\n]*(?:\\n|$)|[^'\"/-]|/[^*'\"]|-[^-'\"])*\\bwhere\\b") || query.sql.matches("(?is)\\$(?:[a-z_][a-z0-9_]*)?\\$|/\\*(?:[^*]|\\*+[^*/])*/\\*|\\be'"))
