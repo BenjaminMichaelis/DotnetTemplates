@@ -13,6 +13,7 @@ sql:
     # Without this, sqlc types the result as interface{} and the query fails only when it runs.
     strict_function_checks: true
     rules:
+      - unreadable-mutation
       - mutations-report-rows
       - no-delete-without-where
       - no-update-without-where
@@ -34,24 +35,28 @@ sql:
 # To skip a rule for one query, put `-- @sqlc-vet-disable <rule>` above it with a comment saying why.
 # Docs: https://docs.sqlc.dev/en/stable/howto/vet.html
 rules:
-  # These rules are regular expressions over the query text, not a SQL parser, so they
-  # are a safety net rather than a guarantee. They scan the query from the start, skipping
-  # string literals, quoted names and comments, so SELECT '(delete)' or a commented-out
-  # /* WHERE id = 1 */ doesn't count. When they can't scan a query that mentions UPDATE or
-  # DELETE (for example a $$ string or any other $ that isn't a $1-style parameter, a
-  # nested comment or an E'' string), they fail it
-  # rather than guess. A WHERE inside a subquery or CTE still satisfies the WHERE rules,
-  # so review those queries by hand.
+  # These rules are regular expressions over the query text, not a SQL parser, so they are a
+  # safety net rather than a guarantee. Each one scans the query from the start one token at a
+  # time: a 'string', a "quoted name", a /* comment */, a -- comment, a $1-style parameter or
+  # any other single character. Comments and literals are skipped whole, so a WHERE, UPDATE or
+  # DELETE inside them doesn't count. A WHERE inside a subquery or CTE still satisfies the WHERE
+  # rules, so review those queries by hand.
   #
-  # A statement that starts with UPDATE or DELETE, runs one after a WITH clause, or runs
-  # one inside a WITH clause's parentheses (a data-modifying CTE). Whitespace and comments
-  # may come before the keyword. ON CONFLICT ... DO UPDATE in an INSERT doesn't count.
+  # Fail safe: the scan has no token for any other $ (a $$ or $tag$ string, a t$x name) or for a
+  # comment nested in a comment, and an E'' string is caught by its own check, so an UPDATE or
+  # DELETE query containing any of these fails unreadable-mutation instead of being guessed at.
+  - name: unreadable-mutation
+    message: "These checks can't read an UPDATE/DELETE query with a $ that isn't a $1-style parameter, a nested comment or an E'' string; rewrite it without them"
+    rule: query.sql.matches("(?i)\\b(update|delete)\\b") && (!query.sql.matches("^(?:/?-?(?:'[^']*'|\"[^\"]*\"|/\\*(?:[^*/]|\\*+[^*/]|/+[^*/])*\\*+/|--[^\\n]*(?:\\n|$)|[^'\"/*$-]|\\$\\d)|\\*)*$") || query.sql.matches("(?i)^(?:/?-?(?:'[^']*'|\"[^\"]*\"|/\\*(?:[^*/]|\\*+[^*/]|/+[^*/])*\\*+/|--[^\\n]*(?:\\n|$)|[^'\"/*$-]|\\$\\d)|\\*)*/?-?e'"))
+  # UPDATE or DELETE at the start, or right after a ( or ) (a WITH clause or data-modifying CTE),
+  # with only whitespace and comments in between. ON CONFLICT ... DO UPDATE doesn't count.
   - name: mutations-report-rows
     message: "Use :execrows (or :one/:many with RETURNING) for UPDATE and DELETE, so the caller can tell when no row matched"
-    rule: query.cmd == "exec" && query.sql.matches("(?i)\\b(update|delete)\\b") && (query.sql.matches("(?is)^(?:(?:'[^']*'|\"[^\"]*\"|/\\*(?:[^*]|\\*+[^*/])*\\*+/|--[^\\n]*(?:\\n|$)|-'[^']*'|-\"[^\"]*\"|-/\\*(?:[^*]|\\*+[^*/])*\\*+/|/'[^']*'|/\"[^\"]*\"|/--[^\\n]*(?:\\n|$)|[^'\"/-]|/[^*'\"/-]|-[^-'\"/])*[()])?(?:\\s|/\\*(?:[^*]|\\*+[^*/])*\\*+/|--[^\\n]*(?:\\n|$))*(update|delete)\\b") || !query.sql.matches("(?is)^(?:'[^']*'|\"[^\"]*\"|/\\*(?:[^*]|\\*+[^*/])*\\*+/|--[^\\n]*(?:\\n|$)|-'[^']*'|-\"[^\"]*\"|-/\\*(?:[^*]|\\*+[^*/])*\\*+/|/'[^']*'|/\"[^\"]*\"|/--[^\\n]*(?:\\n|$)|[^'\"/-]|/[^*'\"/-]|-[^-'\"/])*$") || query.sql.matches("(?is)^(?:(?:'[^']*'|\"[^\"]*\"|/\\*(?:[^*]|\\*+[^*/])*\\*+/|--[^\\n]*(?:\\n|$)|-'[^']*'|-\"[^\"]*\"|-/\\*(?:[^*]|\\*+[^*/])*\\*+/|/'[^']*'|/\"[^\"]*\"|/--[^\\n]*(?:\\n|$)|[^'\"/-]|/[^*'\"/-]|-[^-'\"/])*[-/]?(?:\\$(?:[^0-9]|$)|/\\*(?:[^*]|\\*+[^*/])*/\\*)|(?:(?:'[^']*'|\"[^\"]*\"|/\\*(?:[^*]|\\*+[^*/])*\\*+/|--[^\\n]*(?:\\n|$)|-'[^']*'|-\"[^\"]*\"|-/\\*(?:[^*]|\\*+[^*/])*\\*+/|/'[^']*'|/\"[^\"]*\"|/--[^\\n]*(?:\\n|$)|[^'\"/-]|/[^*'\"/-]|-[^-'\"/])*[^a-z0-9_$\\x{80}-\\x{10FFFF}'\"])?e')"))
+    rule: query.cmd == "exec" && query.sql.matches("(?i)^(?:(?:/?-?(?:'[^']*'|\"[^\"]*\"|/\\*(?:[^*/]|\\*+[^*/]|/+[^*/])*\\*+/|--[^\\n]*(?:\\n|$)|[^'\"/*$-]|\\$\\d)|\\*)*[()])?(?:\\s|/\\*(?:[^*/]|\\*+[^*/]|/+[^*/])*\\*+/|--[^\\n]*(?:\\n|$))*(update|delete)\\b")
+  # A WHERE counts only as a whole word outside literals and comments (not t$where, nowhere, éwhere).
   - name: no-delete-without-where
-    message: "DELETE needs a WHERE (and no $$ strings, nested comments or E'' strings, which this check can't read)"
-    rule: query.sql.matches("(?i)\\b(delete)\\b") && (!query.sql.matches("(?is)^(?:'[^']*'|\"[^\"]*\"|/\\*(?:[^*]|\\*+[^*/])*\\*+/|--[^\\n]*(?:\\n|$)|-'[^']*'|-\"[^\"]*\"|-/\\*(?:[^*]|\\*+[^*/])*\\*+/|/'[^']*'|/\"[^\"]*\"|/--[^\\n]*(?:\\n|$)|[^'\"/-]|/[^*'\"/-]|-[^-'\"/])*$") || query.sql.matches("(?is)^(?:(?:'[^']*'|\"[^\"]*\"|/\\*(?:[^*]|\\*+[^*/])*\\*+/|--[^\\n]*(?:\\n|$)|-'[^']*'|-\"[^\"]*\"|-/\\*(?:[^*]|\\*+[^*/])*\\*+/|/'[^']*'|/\"[^\"]*\"|/--[^\\n]*(?:\\n|$)|[^'\"/-]|/[^*'\"/-]|-[^-'\"/])*[-/]?(?:\\$(?:[^0-9]|$)|/\\*(?:[^*]|\\*+[^*/])*/\\*)|(?:(?:'[^']*'|\"[^\"]*\"|/\\*(?:[^*]|\\*+[^*/])*\\*+/|--[^\\n]*(?:\\n|$)|-'[^']*'|-\"[^\"]*\"|-/\\*(?:[^*]|\\*+[^*/])*\\*+/|/'[^']*'|/\"[^\"]*\"|/--[^\\n]*(?:\\n|$)|[^'\"/-]|/[^*'\"/-]|-[^-'\"/])*[^a-z0-9_$\\x{80}-\\x{10FFFF}'\"])?e')") || (query.sql.matches("(?is)^(?:(?:'[^']*'|\"[^\"]*\"|/\\*(?:[^*]|\\*+[^*/])*\\*+/|--[^\\n]*(?:\\n|$)|-'[^']*'|-\"[^\"]*\"|-/\\*(?:[^*]|\\*+[^*/])*\\*+/|/'[^']*'|/\"[^\"]*\"|/--[^\\n]*(?:\\n|$)|[^'\"/-]|/[^*'\"/-]|-[^-'\"/])*[()])?(?:\\s|/\\*(?:[^*]|\\*+[^*/])*\\*+/|--[^\\n]*(?:\\n|$))*(delete)\\b") && !query.sql.matches("(?is)^(?:(?:'[^']*'|\"[^\"]*\"|/\\*(?:[^*]|\\*+[^*/])*\\*+/|--[^\\n]*(?:\\n|$)|-'[^']*'|-\"[^\"]*\"|-/\\*(?:[^*]|\\*+[^*/])*\\*+/|/'[^']*'|/\"[^\"]*\"|/--[^\\n]*(?:\\n|$)|[^'\"/-]|/[^*'\"/-]|-[^-'\"/])*(?:[^a-z0-9_$\\x{80}-\\x{10FFFF}'\"/-]|--[^\\n]*\\n|/\\*(?:[^*]|\\*+[^*/])*\\*+/))?where(?:[^a-z0-9_$\\x{80}-\\x{10FFFF}]|$)")))
+    message: "DELETE needs a WHERE"
+    rule: query.sql.matches("(?i)^(?:(?:/?-?(?:'[^']*'|\"[^\"]*\"|/\\*(?:[^*/]|\\*+[^*/]|/+[^*/])*\\*+/|--[^\\n]*(?:\\n|$)|[^'\"/*$-]|\\$\\d)|\\*)*[()])?(?:\\s|/\\*(?:[^*/]|\\*+[^*/]|/+[^*/])*\\*+/|--[^\\n]*(?:\\n|$))*delete\\b") && !query.sql.matches("(?i)^(?:/?-?(?:'[^']*'|\"[^\"]*\"|/\\*(?:[^*/]|\\*+[^*/]|/+[^*/])*\\*+/|--[^\\n]*(?:\\n|$)|[^'\"/*$-]|\\$\\d)|\\*)*(?:[^\\w$[:^ascii:]'\"]|/\\*(?:[^*/]|\\*+[^*/]|/+[^*/])*\\*+/|--[^\\n]*\\n)where(?:[^\\w$[:^ascii:]]|$)")
   - name: no-update-without-where
-    message: "UPDATE needs a WHERE (and no $$ strings, nested comments or E'' strings, which this check can't read)"
-    rule: query.sql.matches("(?i)\\b(update)\\b") && (!query.sql.matches("(?is)^(?:'[^']*'|\"[^\"]*\"|/\\*(?:[^*]|\\*+[^*/])*\\*+/|--[^\\n]*(?:\\n|$)|-'[^']*'|-\"[^\"]*\"|-/\\*(?:[^*]|\\*+[^*/])*\\*+/|/'[^']*'|/\"[^\"]*\"|/--[^\\n]*(?:\\n|$)|[^'\"/-]|/[^*'\"/-]|-[^-'\"/])*$") || query.sql.matches("(?is)^(?:(?:'[^']*'|\"[^\"]*\"|/\\*(?:[^*]|\\*+[^*/])*\\*+/|--[^\\n]*(?:\\n|$)|-'[^']*'|-\"[^\"]*\"|-/\\*(?:[^*]|\\*+[^*/])*\\*+/|/'[^']*'|/\"[^\"]*\"|/--[^\\n]*(?:\\n|$)|[^'\"/-]|/[^*'\"/-]|-[^-'\"/])*[-/]?(?:\\$(?:[^0-9]|$)|/\\*(?:[^*]|\\*+[^*/])*/\\*)|(?:(?:'[^']*'|\"[^\"]*\"|/\\*(?:[^*]|\\*+[^*/])*\\*+/|--[^\\n]*(?:\\n|$)|-'[^']*'|-\"[^\"]*\"|-/\\*(?:[^*]|\\*+[^*/])*\\*+/|/'[^']*'|/\"[^\"]*\"|/--[^\\n]*(?:\\n|$)|[^'\"/-]|/[^*'\"/-]|-[^-'\"/])*[^a-z0-9_$\\x{80}-\\x{10FFFF}'\"])?e')") || (query.sql.matches("(?is)^(?:(?:'[^']*'|\"[^\"]*\"|/\\*(?:[^*]|\\*+[^*/])*\\*+/|--[^\\n]*(?:\\n|$)|-'[^']*'|-\"[^\"]*\"|-/\\*(?:[^*]|\\*+[^*/])*\\*+/|/'[^']*'|/\"[^\"]*\"|/--[^\\n]*(?:\\n|$)|[^'\"/-]|/[^*'\"/-]|-[^-'\"/])*[()])?(?:\\s|/\\*(?:[^*]|\\*+[^*/])*\\*+/|--[^\\n]*(?:\\n|$))*(update)\\b") && !query.sql.matches("(?is)^(?:(?:'[^']*'|\"[^\"]*\"|/\\*(?:[^*]|\\*+[^*/])*\\*+/|--[^\\n]*(?:\\n|$)|-'[^']*'|-\"[^\"]*\"|-/\\*(?:[^*]|\\*+[^*/])*\\*+/|/'[^']*'|/\"[^\"]*\"|/--[^\\n]*(?:\\n|$)|[^'\"/-]|/[^*'\"/-]|-[^-'\"/])*(?:[^a-z0-9_$\\x{80}-\\x{10FFFF}'\"/-]|--[^\\n]*\\n|/\\*(?:[^*]|\\*+[^*/])*\\*+/))?where(?:[^a-z0-9_$\\x{80}-\\x{10FFFF}]|$)")))
+    message: "UPDATE needs a WHERE"
+    rule: query.sql.matches("(?i)^(?:(?:/?-?(?:'[^']*'|\"[^\"]*\"|/\\*(?:[^*/]|\\*+[^*/]|/+[^*/])*\\*+/|--[^\\n]*(?:\\n|$)|[^'\"/*$-]|\\$\\d)|\\*)*[()])?(?:\\s|/\\*(?:[^*/]|\\*+[^*/]|/+[^*/])*\\*+/|--[^\\n]*(?:\\n|$))*update\\b") && !query.sql.matches("(?i)^(?:/?-?(?:'[^']*'|\"[^\"]*\"|/\\*(?:[^*/]|\\*+[^*/]|/+[^*/])*\\*+/|--[^\\n]*(?:\\n|$)|[^'\"/*$-]|\\$\\d)|\\*)*(?:[^\\w$[:^ascii:]'\"]|/\\*(?:[^*/]|\\*+[^*/]|/+[^*/])*\\*+/|--[^\\n]*\\n)where(?:[^\\w$[:^ascii:]]|$)")
