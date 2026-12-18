@@ -127,30 +127,83 @@ func lockWidgets(t *testing.T, databaseURL string) func() {
 	return release
 }
 
+// releaseOnRetry passes records to the next handler and calls release when
+// migrate logs a retry, so the second attempt finds the lock free.
+type releaseOnRetry struct {
+	slog.Handler
+
+	release func()
+}
+
+func (h releaseOnRetry) Handle(ctx context.Context, record slog.Record) error {
+	if strings.Contains(record.Message, "retrying") {
+		h.release()
+	}
+	return h.Handler.Handle(ctx, record)
+}
+
+func (h releaseOnRetry) WithAttrs(attrs []slog.Attr) slog.Handler {
+	return releaseOnRetry{Handler: h.Handler.WithAttrs(attrs), release: h.release}
+}
+
+func (h releaseOnRetry) WithGroup(name string) slog.Handler {
+	return releaseOnRetry{Handler: h.Handler.WithGroup(name), release: h.release}
+}
+
 func TestMigrateRetriesWhenALockTimesOut(t *testing.T) {
 	t.Parallel()
 	databaseURL := startPostgres(t)
 	release := lockWidgets(t, databaseURL)
 
-	// Release the lock after the first attempt has timed out.
-	timer := time.AfterFunc(500*time.Millisecond, release)
-	t.Cleanup(func() { timer.Stop() })
-
+	// The lock is released only once the first attempt has timed out and migrate
+	// logs a retry, so the test doesn't depend on how long setup takes.
 	var logs bytes.Buffer
-	logger := slog.New(slog.NewTextHandler(&logs, nil))
+	logger := slog.New(releaseOnRetry{Handler: slog.NewTextHandler(&logs, nil), release: release})
 	if err := db.MigrateFS(
 		t.Context(),
 		databaseURL,
 		lockTestMigrations(),
 		logger,
 		"100ms",
-		10,
-		200*time.Millisecond,
+		3,
+		50*time.Millisecond,
 	); err != nil {
-		t.Fatalf("migrate: %v", err)
+		t.Fatalf("migrate: %v; logs:\n%s", err, logs.String())
 	}
 	if !strings.Contains(logs.String(), "retrying") {
 		t.Fatalf("migrate did not log a retry; logs:\n%s", logs.String())
+	}
+}
+
+func TestMigrateDoesNotRetryANoTransactionMigration(t *testing.T) {
+	t.Parallel()
+	databaseURL := startPostgres(t)
+	lockWidgets(t, databaseURL)
+
+	// Outside a transaction, statements before the one that timed out stay committed,
+	// so running the migration again could repeat them.
+	migrations := lockTestMigrations()
+	migrations["00002_add_widget_name.sql"] = &fstest.MapFile{Data: []byte(
+		"-- +goose NO TRANSACTION\n-- +goose Up\nALTER TABLE widgets ADD COLUMN name TEXT;\n" +
+			"-- +goose Down\nALTER TABLE widgets DROP COLUMN name;\n")}
+
+	var logs bytes.Buffer
+	err := db.MigrateFS(
+		t.Context(),
+		databaseURL,
+		migrations,
+		slog.New(slog.NewTextHandler(&logs, nil)),
+		"100ms",
+		5,
+		50*time.Millisecond,
+	)
+
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "55P03" {
+		t.Fatalf("migrate error = %v, want a lock timeout (SQLSTATE 55P03)", err)
+	}
+	if strings.Contains(logs.String(), "retrying") {
+		t.Fatalf("migrate retried a NO TRANSACTION migration; logs:\n%s", logs.String())
 	}
 }
 

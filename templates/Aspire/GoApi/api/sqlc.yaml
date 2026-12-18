@@ -34,14 +34,17 @@ sql:
 # To skip a rule for one query, put `-- @sqlc-vet-disable <rule>` above it with a comment saying why.
 # Docs: https://docs.sqlc.dev/en/stable/howto/vet.html
 rules:
+  # A statement that starts with UPDATE or DELETE, or runs one after a WITH clause.
+  # ON CONFLICT ... DO UPDATE in an INSERT doesn't count.
   - name: mutations-report-rows
     message: "Use :execrows (or :one/:many with RETURNING) for UPDATE and DELETE, so the caller can tell when no row matched"
-    rule: query.cmd == "exec" && query.sql.matches("(?is)^\\s*(update|delete)\\s")
-  # The two rules below match the query text, so they can't see a WHERE inside a
-  # subquery or CTE. Review those queries by hand.
+    rule: query.cmd == "exec" && query.sql.matches("(?is)(^|\\))\\s*(update|delete)\\s")
+  # The two rules below look for a WHERE outside string literals, so SET title = 'where'
+  # doesn't count. They can't tell which statement a WHERE belongs to, so a WHERE inside a
+  # subquery or CTE satisfies them: review those queries by hand.
   - name: no-delete-without-where
     message: "DELETE without WHERE deletes every row"
-    rule: query.sql.matches("(?is)^\\s*delete\\s") && !query.sql.matches("(?i)\\bwhere\\b")
+    rule: query.sql.matches("(?is)(^|\\))\\s*delete\\s") && !query.sql.matches("(?is)^(?:[^']|'[^']*')*\\bwhere\\b")
   - name: no-update-without-where
     message: "UPDATE without WHERE changes every row"
-    rule: query.sql.matches("(?is)^\\s*update\\s") && !query.sql.matches("(?i)\\bwhere\\b")
+    rule: query.sql.matches("(?is)(^|\\))\\s*update\\s") && !query.sql.matches("(?is)^(?:[^']|'[^']*')*\\bwhere\\b")

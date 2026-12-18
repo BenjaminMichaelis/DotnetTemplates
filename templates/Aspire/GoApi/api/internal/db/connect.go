@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"regexp"
 	"time"
 
 	"github.com/exaring/otelpgx"
@@ -35,7 +36,9 @@ const (
 // Migrations get no statement timeout, since a migration on a large table can take
 // a while, but each one gives up waiting for a table lock after migrationLockTimeout.
 // Without that, a migration queued behind a long-running query would block every
-// query that comes after it. A migration that times out is rolled back and retried.
+// query that comes after it. goose runs each migration in a transaction, so one that
+// times out is rolled back and can be retried. A -- +goose NO TRANSACTION migration may
+// have committed some statements before it timed out, so it is not retried.
 const (
 	migrationLockTimeout   = "5s"
 	migrationAttempts      = 5
@@ -55,20 +58,28 @@ func Connect(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 	setDefault(cfg.ConnConfig.RuntimeParams, "statement_timeout", queryStatementTimeout)
 	setDefault(cfg.ConnConfig.RuntimeParams, "lock_timeout", queryLockTimeout)
 
-	return newPool(ctx, cfg)
+	pool, err := newPool(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
+
+	// Only the API's long-lived pool reports pool metrics: otelpgx can't unregister them,
+	// so a short-lived pool such as the migration one would keep reporting after it closes.
+	if err := otelpgx.RecordStats(pool); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("record pool stats: %w", err)
+	}
+
+	return pool, nil
 }
 
+// newPool opens a pool that traces its queries.
 func newPool(ctx context.Context, cfg *pgxpool.Config) (*pgxpool.Pool, error) {
 	cfg.ConnConfig.Tracer = otelpgx.NewTracer()
 
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("create connection pool: %w", err)
-	}
-
-	if err := otelpgx.RecordStats(pool); err != nil {
-		pool.Close()
-		return nil, fmt.Errorf("record pool stats: %w", err)
 	}
 
 	return pool, nil
@@ -142,12 +153,19 @@ func migrate(
 		return fmt.Errorf("create migration provider: %w", err)
 	}
 
-	return upWithRetry(ctx, provider, logger, opts)
+	return upWithRetry(ctx, provider, migrations, logger, opts)
 }
 
-// upWithRetry applies the pending migrations. If one gives up waiting for a lock,
-// goose rolls it back; this waits a little longer each time and tries again.
-func upWithRetry(ctx context.Context, provider *goose.Provider, logger *slog.Logger, opts migrationOptions) error {
+// upWithRetry applies the pending migrations. If a migration that runs in a transaction
+// gives up waiting for a lock, goose rolls it back; this waits a little longer each time
+// and tries again.
+func upWithRetry(
+	ctx context.Context,
+	provider *goose.Provider,
+	migrations fs.FS,
+	logger *slog.Logger,
+	opts migrationOptions,
+) error {
 	for attempt := 1; ; attempt++ {
 		results, err := provider.Up(ctx)
 		logApplied(ctx, logger, results)
@@ -158,8 +176,7 @@ func upWithRetry(ctx context.Context, provider *goose.Provider, logger *slog.Log
 			return nil
 		}
 
-		var pgErr *pgconn.PgError
-		if !errors.As(err, &pgErr) || pgErr.Code != lockNotAvailable || attempt >= opts.attempts {
+		if !retryable(migrations, err) || attempt >= opts.attempts {
 			return fmt.Errorf("apply migrations: %w", err)
 		}
 
@@ -187,4 +204,29 @@ func logApplied(ctx context.Context, logger *slog.Logger, results []*goose.Migra
 				slog.Duration("duration", result.Duration))
 		}
 	}
+}
+
+// noTransaction matches goose's annotation for a migration that runs outside a transaction.
+var noTransaction = regexp.MustCompile(`(?m)^\s*--\s*\+goose\s+NO TRANSACTION\b`)
+
+// retryable reports whether err is a lock timeout in a SQL migration that runs in a
+// transaction, so goose has rolled it back and running it again is safe.
+func retryable(migrations fs.FS, err error) bool {
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != lockNotAvailable {
+		return false
+	}
+
+	var partial *goose.PartialError
+	if !errors.As(err, &partial) || partial.Failed == nil || partial.Failed.Source == nil ||
+		partial.Failed.Source.Type != goose.TypeSQL {
+		return false
+	}
+
+	contents, readErr := fs.ReadFile(migrations, partial.Failed.Source.Path)
+	if readErr != nil {
+		return false
+	}
+
+	return !noTransaction.Match(contents)
 }
