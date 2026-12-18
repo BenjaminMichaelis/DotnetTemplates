@@ -61,18 +61,24 @@ IMPORTANT! Always prefer official documentation when available. The following si
 
 The API is written in Go. Follow these rules; CI enforces most of them.
 
-- Run `task check` before finishing any change. It runs the same gates as CI: tidy modules, up-to-date generated code, `go vet`, golangci-lint (lint and formatting), govulncheck, nilaway and the tests with the coverage thresholds in `api/.testcoverage.yml`. After changing `GoApi.AppHost`, also run `dotnet test`.
+- Run `task check` before finishing any change. It runs the same gates as CI: tidy modules, up-to-date generated code, `sqlc vet`, `go vet`, golangci-lint (lint and formatting), govulncheck, nilaway and the tests with the coverage thresholds in `api/.testcoverage.yml`. After changing `GoApi.AppHost`, also run `dotnet test`.
 - Add tests with new code so coverage stays above the thresholds; do not lower a threshold to make a change pass.
 - Never edit generated files: `internal/httpapi/api.gen.go` and the sqlc files in `internal/db` (`db.go`, `models.go`, `querier.go`, `*.sql.go`). Change the source and run `task generate`:
   - API changes start in `api/openapi.yaml`, then implement the new method on `TodoServer`-style handlers.
   - Database queries go in `api/internal/db/queries/*.sql`.
-  - Schema changes are new goose migrations: `task migration:new -- <name>`. Never edit a migration that has been merged.
+  - Schema changes are new goose migrations: `task migration:new -- <name>`. Never edit, rename or delete a migration that has been merged; CI rejects it. Write a `-- +goose Down` that undoes the `Up` exactly: a test applies, rolls back and reapplies every migration.
 - Return errors with context (`fmt.Errorf("doing x: %w", err)`); never ignore an error. Handlers return problem details (RFC 9457); unexpected errors become a 500 with no internal detail.
 - Pass `*slog.Logger` and `context.Context` explicitly. Do not use slog's global logger.
 - Never start a goroutine without knowing what stops it. Give it an owner that waits for it on shutdown, and stop it through context cancellation. For concurrent work that must finish together, use `golang.org/x/sync/errgroup` (`errgroup.WithContext`, and `SetLimit` to bound it) instead of bare `go` statements and `sync.WaitGroup`.
 - Keep interfaces small and declare them in the package that uses them, not the one that implements them. Accept interfaces and return concrete types. Add an interface only when a second implementation or a test needs one.
 - Do not suppress a lint finding unless there is no better fix, and then only with `//nolint:<linter> // <reason>`.
 - Fix nilaway findings in the code (an explicit nil check, or return a value instead of nil). It has no `//nolint`; excluding a file is a last resort that needs the user's agreement.
+- SQL queries:
+  - Use `:execrows` for `UPDATE` and `DELETE` (or `:one`/`:many` with `RETURNING`), and turn 0 rows into a not-found error. `sqlc vet` rejects `:exec` for them.
+  - Use `sqlc.narg('name')` for an optional filter, for example `WHERE (sqlc.narg('title')::text IS NULL OR title = sqlc.narg('title'))`. sqlc gives a plain `$1` a non-nullable Go type, so callers can't pass NULL through it.
+  - sqlc can type a column from the right-hand table of a `LEFT JOIN` as NOT NULL, and the scan then fails at run time when that table has no matching row. Test such queries with rows where the joined side is missing.
+  - Put data rules in the schema (`NOT NULL`, `CHECK`, foreign keys, unique indexes) as well as in Go, so a bug can't write bad rows.
+  - Do not add `-- @sqlc-vet-disable` unless the rule is wrong for that query, and say why in a comment next to it.
 - Do not add an ORM or another PostgreSQL driver; the stack is pgx + sqlc (depguard enforces this).
 - Pin new code generators or CLI tools in `api/tools/go.mod` (`go get -tool -modfile=tools/go.mod <pkg>@<version>`), not in `api/go.mod`, and add the tool to the `allow` list for `/api/tools` in `.github/dependabot.yml` so Dependabot updates it. golangci-lint has its own module, `api/tools/lint/go.mod`.
 

@@ -12,7 +12,7 @@ An [Aspire](https://aspire.dev) app with a C# AppHost and a Go REST API on Postg
 | Migrations | [goose](https://github.com/pressly/goose), embedded in the binary. Locally a separate resource applies them before the API starts; deployed, the API applies them at startup |
 | Telemetry | OpenTelemetry traces, metrics and logs (`log/slog`), shown in the Aspire dashboard |
 | Tests | Standard `testing` package, plus [Testcontainers](https://golang.testcontainers.org) for PostgreSQL. `GoApi.AppHost.Tests` ([TUnit.Aspire](https://tunit.dev/docs/examples/aspire)) tests the whole app end to end |
-| Quality gates | golangci-lint (strict), gofumpt, `go vet`, govulncheck, `go test -race`, a coverage threshold, and [nilaway](https://github.com/uber-go/nilaway) nil checks |
+| Quality gates | golangci-lint (strict), gofumpt, `sqlc vet`, `go vet`, govulncheck, `go test -race`, a coverage threshold, and [nilaway](https://github.com/uber-go/nilaway) nil checks |
 
 ## Prerequisites
 
@@ -58,9 +58,11 @@ Start the project name with a letter and use letters, digits and dots, such as `
 
 **Add or change an endpoint.** Edit `api/openapi.yaml`, run `task generate`, then implement the new method that the compiler asks for in `api/internal/httpapi`. The generated `StrictServerInterface` will not compile until every operation is implemented.
 
-**Add a query.** Write it in `api/internal/db/queries/*.sql` with a `-- name: QueryName :one|:many|:exec|:execrows` comment, then run `task generate`.
+**Add a query.** Write it in `api/internal/db/queries/*.sql` with a `-- name: QueryName :one|:many|:exec|:execrows` comment, then run `task generate`. `sqlc generate` fails on a query that doesn't match the schema or calls a function that doesn't exist (`strict_function_checks`). `sqlc vet` (in `task check` and CI) also rejects `UPDATE` or `DELETE` without a `WHERE`, and `:exec` for them: use `:execrows` so a missing row becomes a not-found error. The rules are at the end of `api/sqlc.yaml`.
 
-**Change the schema.** Run `task migration:new -- <name>`, write the `-- +goose Up` and `-- +goose Down` SQL, then `task generate` so sqlc sees the new schema. Never edit a migration that has already been merged.
+**Change the schema.** Run `task migration:new -- <name>`, write the `-- +goose Up` and `-- +goose Down` SQL, then `task generate` so sqlc sees the new schema. The `Down` must undo the `Up`: the database tests apply, roll back and reapply every migration. Never edit, rename or delete a migration that has already been merged; on pull requests, the `migrations` CI job fails if you do.
+
+Migrations get a 5-second `lock_timeout` and no `statement_timeout`. If a migration can't get a table lock in time (for example, behind a long-running query), it fails instead of queuing every later query behind it. goose runs each migration in a transaction and rolls back one that fails, so it is retried up to 5 times with a growing wait. A migration marked `-- +goose NO TRANSACTION` (needed for `CREATE INDEX CONCURRENTLY`) is not retried: its earlier statements may already be committed, so check the database and fix it by hand before running the migrations again. The API's own connections get `statement_timeout=30s` and `lock_timeout=5s`; set either in `DATABASE_URL` (for example `?statement_timeout=60s`) to change it.
 
 **Update the API reference page.** `api/internal/httpapi/reference.html` loads a pinned version of Scalar from jsDelivr with an integrity hash, and Dependabot doesn't update it. To move to a new version, change the version in the URL, then replace the hash with the one jsDelivr shows for that file (or `openssl dgst -sha384 -binary standalone.js | openssl base64 -A`). If the hash is wrong, the browser refuses the script and the page stays blank.
 
@@ -104,7 +106,8 @@ Taskfile.yml          Task runner
 
 `.github/workflows/build-and-test.yml` runs on every push and pull request to `main`, and fails on any finding:
 
-- **api:** tidy modules, up-to-date generated code, `go vet`, golangci-lint, govulncheck, nilaway, then the tests with the race detector. Failed tests show as annotations on the pull request, and their logs are uploaded. Coverage must meet `api/.testcoverage.yml` (generated code is left out); the summary is on the run's page, with a Cobertura report as an artifact. nilaway is the Go counterpart of C# nullable warnings as errors: it follows nil values across function calls. It has no per-line suppression, so fix a finding with an explicit nil check; if it is wrong about correct code, exclude that file with `-exclude-errors-in-files` in the workflow and `Taskfile.yml`, and say why in a comment. Upstream still calls it experimental.
+- **migrations** (pull requests only): fails if a migration already on the base branch was changed, renamed or deleted. goose keeps no checksums, so nothing else would notice.
+- **api:** tidy modules, up-to-date generated code, `sqlc vet`, `go vet`, golangci-lint, govulncheck, nilaway, then the tests with the race detector. Failed tests show as annotations on the pull request, and their logs are uploaded. Coverage must meet `api/.testcoverage.yml` (generated code is left out); the summary is on the run's page, with a Cobertura report as an artifact. nilaway is the Go counterpart of C# nullable warnings as errors: it follows nil values across function calls. It has no per-line suppression, so fix a finding with an explicit nil check; if it is wrong about correct code, exclude that file with `-exclude-errors-in-files` in the workflow and `Taskfile.yml`, and say why in a comment. Upstream still calls it experimental.
 - **apphost:** strict formatting, a build with warnings as errors, and the AppHost tests.
 - **image:** builds the API's container image the way `aspire deploy` does, without pushing it.
 

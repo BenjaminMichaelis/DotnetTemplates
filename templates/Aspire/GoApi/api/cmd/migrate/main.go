@@ -69,11 +69,5 @@ func run() error {
 }
 
 func migrate(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
-	pool, err := db.Connect(ctx, cfg.DatabaseURL)
-	if err != nil {
-		return err
-	}
-	defer pool.Close()
-
-	return db.Migrate(ctx, pool, logger)
+	return db.Migrate(ctx, cfg.DatabaseURL, logger)
 }
