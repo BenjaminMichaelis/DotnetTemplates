@@ -34,18 +34,24 @@ sql:
 # To skip a rule for one query, put `-- @sqlc-vet-disable <rule>` above it with a comment saying why.
 # Docs: https://docs.sqlc.dev/en/stable/howto/vet.html
 rules:
+  # These rules are regular expressions over the query text, not a SQL parser, so they
+  # are a safety net rather than a guarantee. They catch the common mistakes, and they
+  # reject SQL they can't read reliably instead of guessing.
+  #
   # A statement that starts with UPDATE or DELETE, or runs one after a WITH clause.
-  # ON CONFLICT ... DO UPDATE in an INSERT doesn't count.
+  # Whitespace and comments may come before the keyword. ON CONFLICT ... DO UPDATE in an
+  # INSERT doesn't count.
   - name: mutations-report-rows
     message: "Use :execrows (or :one/:many with RETURNING) for UPDATE and DELETE, so the caller can tell when no row matched"
-    rule: query.cmd == "exec" && query.sql.matches("(?is)(^|\\))\\s*(update|delete)\\s")
-  # The two rules below look for a WHERE outside string literals and SQL comments, so
-  # SET title = 'where' or a commented-out /* WHERE id = 1 */ doesn't count. They can't tell
-  # which statement a WHERE belongs to, so a WHERE inside a subquery or CTE satisfies them:
-  # review those queries by hand.
+    rule: query.cmd == "exec" && query.sql.matches("(?is)(^|\\))(?:\\s|/\\*.*?\\*/|--[^\\n]*(?:\\n|$))*(update|delete)\\b")
+  # The two rules below need a WHERE outside string literals and comments, so
+  # SET title = 'where' or a commented-out /* WHERE id = 1 */ doesn't count. They fail on
+  # dollar-quoted strings ($$...$$), nested comments and E'...' strings, which they can't
+  # read reliably. They can't tell which statement a WHERE belongs to, so a WHERE inside a
+  # subquery or CTE satisfies them: review those queries by hand.
   - name: no-delete-without-where
-    message: "DELETE without WHERE deletes every row"
-    rule: query.sql.matches("(?is)(^|\\))\\s*delete\\s") && !query.sql.matches("(?is)^(?:'[^']*'|/\\*.*?\\*/|--[^\\n]*(?:\\n|$)|[^'/-]|/[^*']|-[^-'])*\\bwhere\\b")
+    message: "DELETE needs a WHERE (and no $$ strings, nested comments or E'' strings, which this check can't read)"
+    rule: query.sql.matches("(?is)(^|\\))(?:\\s|/\\*.*?\\*/|--[^\\n]*(?:\\n|$))*(delete)\\b") && (!query.sql.matches("(?is)^(?:'[^']*'|/\\*.*?\\*/|--[^\\n]*(?:\\n|$)|[^'/-]|/[^*']|-[^-'])*\\bwhere\\b") || query.sql.matches("(?is)\\$[a-z_]*\\$|/\\*(?:[^*]|\\*+[^*/])*/\\*|\\be'"))
   - name: no-update-without-where
-    message: "UPDATE without WHERE changes every row"
-    rule: query.sql.matches("(?is)(^|\\))\\s*update\\s") && !query.sql.matches("(?is)^(?:'[^']*'|/\\*.*?\\*/|--[^\\n]*(?:\\n|$)|[^'/-]|/[^*']|-[^-'])*\\bwhere\\b")
+    message: "UPDATE needs a WHERE (and no $$ strings, nested comments or E'' strings, which this check can't read)"
+    rule: query.sql.matches("(?is)(^|\\))(?:\\s|/\\*.*?\\*/|--[^\\n]*(?:\\n|$))*(update)\\b") && (!query.sql.matches("(?is)^(?:'[^']*'|/\\*.*?\\*/|--[^\\n]*(?:\\n|$)|[^'/-]|/[^*']|-[^-'])*\\bwhere\\b") || query.sql.matches("(?is)\\$[a-z_]*\\$|/\\*(?:[^*]|\\*+[^*/])*/\\*|\\be'"))
