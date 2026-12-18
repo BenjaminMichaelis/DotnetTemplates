@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -89,7 +90,8 @@ func lockTestMigrations() fstest.MapFS {
 }
 
 // lockWidgets applies the first test migration, then holds a lock on widgets in an
-// open transaction. Calling the returned function releases it.
+// open transaction. The returned function releases it and is safe to call from another
+// goroutine; test cleanup also calls it, and waits for it, before closing the connection.
 func lockWidgets(t *testing.T, databaseURL string) func() {
 	t.Helper()
 	ctx := t.Context()
@@ -113,7 +115,16 @@ func lockWidgets(t *testing.T, databaseURL string) func() {
 		t.Fatalf("lock widgets: %v", err)
 	}
 
-	return func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }
+	// sync.Once makes cleanup wait for a release already running on a timer goroutine,
+	// so the rollback and the Close below never use the connection at the same time.
+	var once sync.Once
+	release := func() {
+		once.Do(func() { _ = tx.Rollback(context.WithoutCancel(ctx)) })
+	}
+	// Cleanups run last-registered first: this runs before the conn.Close above.
+	t.Cleanup(release)
+
+	return release
 }
 
 func TestMigrateRetriesWhenALockTimesOut(t *testing.T) {
@@ -146,8 +157,7 @@ func TestMigrateRetriesWhenALockTimesOut(t *testing.T) {
 func TestMigrateGivesUpWhenALockIsHeld(t *testing.T) {
 	t.Parallel()
 	databaseURL := startPostgres(t)
-	release := lockWidgets(t, databaseURL)
-	t.Cleanup(release)
+	lockWidgets(t, databaseURL)
 
 	err := db.MigrateFS(
 		t.Context(),
