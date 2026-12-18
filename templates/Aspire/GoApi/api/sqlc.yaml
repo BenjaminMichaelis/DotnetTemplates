@@ -44,14 +44,14 @@ rules:
   - name: mutations-report-rows
     message: "Use :execrows (or :one/:many with RETURNING) for UPDATE and DELETE, so the caller can tell when no row matched"
     rule: query.cmd == "exec" && query.sql.matches("(?is)(^|\\))(?:\\s|/\\*.*?\\*/|--[^\\n]*(?:\\n|$))*(update|delete)\\b")
-  # The two rules below need a WHERE outside string literals and comments, so
+  # The two rules below need a WHERE outside string literals, quoted identifiers and comments, so
   # SET title = 'where' or a commented-out /* WHERE id = 1 */ doesn't count. They fail on
   # dollar-quoted strings ($$...$$), nested comments and E'...' strings, which they can't
   # read reliably. They can't tell which statement a WHERE belongs to, so a WHERE inside a
   # subquery or CTE satisfies them: review those queries by hand.
   - name: no-delete-without-where
     message: "DELETE needs a WHERE (and no $$ strings, nested comments or E'' strings, which this check can't read)"
-    rule: query.sql.matches("(?is)(^|\\))(?:\\s|/\\*.*?\\*/|--[^\\n]*(?:\\n|$))*(delete)\\b") && (!query.sql.matches("(?is)^(?:'[^']*'|/\\*.*?\\*/|--[^\\n]*(?:\\n|$)|[^'/-]|/[^*']|-[^-'])*\\bwhere\\b") || query.sql.matches("(?is)\\$[a-z_]*\\$|/\\*(?:[^*]|\\*+[^*/])*/\\*|\\be'"))
+    rule: query.sql.matches("(?is)(^|\\))(?:\\s|/\\*.*?\\*/|--[^\\n]*(?:\\n|$))*(delete)\\b") && (!query.sql.matches("(?is)^(?:'[^']*'|\"[^\"]*\"|/\\*.*?\\*/|--[^\\n]*(?:\\n|$)|[^'\"/-]|/[^*'\"]|-[^-'\"])*\\bwhere\\b") || query.sql.matches("(?is)\\$[a-z_]*\\$|/\\*(?:[^*]|\\*+[^*/])*/\\*|\\be'"))
   - name: no-update-without-where
     message: "UPDATE needs a WHERE (and no $$ strings, nested comments or E'' strings, which this check can't read)"
-    rule: query.sql.matches("(?is)(^|\\))(?:\\s|/\\*.*?\\*/|--[^\\n]*(?:\\n|$))*(update)\\b") && (!query.sql.matches("(?is)^(?:'[^']*'|/\\*.*?\\*/|--[^\\n]*(?:\\n|$)|[^'/-]|/[^*']|-[^-'])*\\bwhere\\b") || query.sql.matches("(?is)\\$[a-z_]*\\$|/\\*(?:[^*]|\\*+[^*/])*/\\*|\\be'"))
+    rule: query.sql.matches("(?is)(^|\\))(?:\\s|/\\*.*?\\*/|--[^\\n]*(?:\\n|$))*(update)\\b") && (!query.sql.matches("(?is)^(?:'[^']*'|\"[^\"]*\"|/\\*.*?\\*/|--[^\\n]*(?:\\n|$)|[^'\"/-]|/[^*'\"]|-[^-'\"])*\\bwhere\\b") || query.sql.matches("(?is)\\$[a-z_]*\\$|/\\*(?:[^*]|\\*+[^*/])*/\\*|\\be'"))
