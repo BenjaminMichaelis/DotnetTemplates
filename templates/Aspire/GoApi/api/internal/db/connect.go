@@ -168,6 +168,11 @@ func upWithRetry(
 ) error {
 	for attempt := 1; ; attempt++ {
 		results, err := provider.Up(ctx)
+		// When a migration fails, goose returns no results; the migrations it applied
+		// before that one are in the error, and they stay applied.
+		if partial, ok := errors.AsType[*goose.PartialError](err); ok {
+			results = partial.Applied
+		}
 		logApplied(ctx, logger, results)
 		if err == nil {
 			if len(results) == 0 {

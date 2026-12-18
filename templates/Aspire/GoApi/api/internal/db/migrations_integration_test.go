@@ -207,6 +207,37 @@ func TestMigrateDoesNotRetryANoTransactionMigration(t *testing.T) {
 	}
 }
 
+func TestMigrateLogsMigrationsAppliedBeforeAFailure(t *testing.T) {
+	t.Parallel()
+	databaseURL := startPostgres(t)
+
+	migrations := fstest.MapFS{
+		"00001_create_gadgets.sql": {Data: []byte(
+			"-- +goose Up\nCREATE TABLE gadgets (id BIGINT PRIMARY KEY);\n" +
+				"-- +goose Down\nDROP TABLE gadgets;\n")},
+		"00002_broken.sql": {Data: []byte(
+			"-- +goose Up\nALTER TABLE missing_table ADD COLUMN name TEXT;\n" +
+				"-- +goose Down\nSELECT 1;\n")},
+	}
+
+	var logs bytes.Buffer
+	err := db.MigrateFS(
+		t.Context(),
+		databaseURL,
+		migrations,
+		slog.New(slog.NewTextHandler(&logs, nil)),
+		"5s",
+		1,
+		0,
+	)
+	if err == nil {
+		t.Fatal("migrate succeeded, want an error from 00002_broken.sql")
+	}
+	if !strings.Contains(logs.String(), "00001_create_gadgets.sql") {
+		t.Fatalf("the migration applied before the failure was not logged; logs:\n%s", logs.String())
+	}
+}
+
 func TestMigrateGivesUpWhenALockIsHeld(t *testing.T) {
 	t.Parallel()
 	databaseURL := startPostgres(t)
