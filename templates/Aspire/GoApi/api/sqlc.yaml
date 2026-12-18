@@ -39,12 +39,13 @@ rules:
   # reject SQL they can't read reliably instead of guessing.
   #
   # A statement that starts with UPDATE or DELETE, runs one after a WITH clause, or runs
-  # one inside a WITH clause's parentheses (a data-modifying CTE).
-  # Whitespace and comments may come before the keyword. ON CONFLICT ... DO UPDATE in an
-  # INSERT doesn't count.
+  # one inside a WITH clause's parentheses (a data-modifying CTE). The query is scanned
+  # from the start, skipping string literals, quoted names and comments, so
+  # SELECT '(delete)' doesn't count. Whitespace and comments may come before the keyword.
+  # ON CONFLICT ... DO UPDATE in an INSERT doesn't count.
   - name: mutations-report-rows
     message: "Use :execrows (or :one/:many with RETURNING) for UPDATE and DELETE, so the caller can tell when no row matched"
-    rule: query.cmd == "exec" && query.sql.matches("(?is)(^|[()])(?:\\s|/\\*.*?\\*/|--[^\\n]*(?:\\n|$))*(update|delete)\\b")
+    rule: query.cmd == "exec" && query.sql.matches("(?is)^(?:(?:'[^']*'|\"[^\"]*\"|/\\*.*?\\*/|--[^\\n]*(?:\\n|$)|[^'\"/-]|/[^*'\"/-]|-[^-'\"/])*[()])?(?:\\s|/\\*.*?\\*/|--[^\\n]*(?:\\n|$))*(update|delete)\\b")
   # The two rules below need a WHERE outside string literals, quoted identifiers and comments, so
   # SET title = 'where' or a commented-out /* WHERE id = 1 */ doesn't count. They fail on
   # dollar-quoted strings ($$...$$), nested comments and E'...' strings, which they can't
@@ -52,7 +53,7 @@ rules:
   # subquery or CTE satisfies them: review those queries by hand.
   - name: no-delete-without-where
     message: "DELETE needs a WHERE (and no $$ strings, nested comments or E'' strings, which this check can't read)"
-    rule: query.sql.matches("(?is)(^|[()])(?:\\s|/\\*.*?\\*/|--[^\\n]*(?:\\n|$))*(delete)\\b") && (!query.sql.matches("(?is)^(?:'[^']*'|\"[^\"]*\"|/\\*.*?\\*/|--[^\\n]*(?:\\n|$)|[^'\"/-]|/[^*'\"]|-[^-'\"])*\\bwhere\\b") || query.sql.matches("(?is)\\$(?:[a-z_][a-z0-9_]*)?\\$|/\\*(?:[^*]|\\*+[^*/])*/\\*|\\be'"))
+    rule: query.sql.matches("(?is)^(?:(?:'[^']*'|\"[^\"]*\"|/\\*.*?\\*/|--[^\\n]*(?:\\n|$)|[^'\"/-]|/[^*'\"/-]|-[^-'\"/])*[()])?(?:\\s|/\\*.*?\\*/|--[^\\n]*(?:\\n|$))*(delete)\\b") && (!query.sql.matches("(?is)^(?:'[^']*'|\"[^\"]*\"|/\\*.*?\\*/|--[^\\n]*(?:\\n|$)|[^'\"/-]|/[^*'\"/-]|-[^-'\"/])*\\bwhere\\b") || query.sql.matches("(?is)\\$(?:[a-z_][a-z0-9_]*)?\\$|/\\*(?:[^*]|\\*+[^*/])*/\\*|\\be'"))
   - name: no-update-without-where
     message: "UPDATE needs a WHERE (and no $$ strings, nested comments or E'' strings, which this check can't read)"
-    rule: query.sql.matches("(?is)(^|[()])(?:\\s|/\\*.*?\\*/|--[^\\n]*(?:\\n|$))*(update)\\b") && (!query.sql.matches("(?is)^(?:'[^']*'|\"[^\"]*\"|/\\*.*?\\*/|--[^\\n]*(?:\\n|$)|[^'\"/-]|/[^*'\"]|-[^-'\"])*\\bwhere\\b") || query.sql.matches("(?is)\\$(?:[a-z_][a-z0-9_]*)?\\$|/\\*(?:[^*]|\\*+[^*/])*/\\*|\\be'"))
+    rule: query.sql.matches("(?is)^(?:(?:'[^']*'|\"[^\"]*\"|/\\*.*?\\*/|--[^\\n]*(?:\\n|$)|[^'\"/-]|/[^*'\"/-]|-[^-'\"/])*[()])?(?:\\s|/\\*.*?\\*/|--[^\\n]*(?:\\n|$))*(update)\\b") && (!query.sql.matches("(?is)^(?:'[^']*'|\"[^\"]*\"|/\\*.*?\\*/|--[^\\n]*(?:\\n|$)|[^'\"/-]|/[^*'\"/-]|-[^-'\"/])*\\bwhere\\b") || query.sql.matches("(?is)\\$(?:[a-z_][a-z0-9_]*)?\\$|/\\*(?:[^*]|\\*+[^*/])*/\\*|\\be'"))
