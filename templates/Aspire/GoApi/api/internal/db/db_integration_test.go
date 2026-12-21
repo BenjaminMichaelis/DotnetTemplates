@@ -13,9 +13,9 @@ import (
 	"example.com/goapi/internal/db"
 )
 
-// startDatabase runs PostgreSQL in a container, applies the migrations and
-// returns a connection pool. It needs Docker; `go test -short` skips it.
-func startDatabase(t *testing.T) *pgxpool.Pool {
+// startPostgres runs an empty PostgreSQL database in a container and returns its URL.
+// It needs Docker; `go test -short` skips it.
+func startPostgres(t *testing.T) string {
 	t.Helper()
 	if testing.Short() {
 		t.Skip("integration test: needs Docker")
@@ -35,20 +35,29 @@ func startDatabase(t *testing.T) *pgxpool.Pool {
 		t.Fatalf("connection string: %v", err)
 	}
 
+	return databaseURL
+}
+
+// startDatabase starts PostgreSQL, applies the migrations and returns a connection pool.
+func startDatabase(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	databaseURL := startPostgres(t)
+	ctx := t.Context()
+
+	logger := slog.New(slog.DiscardHandler)
+	if err := db.Migrate(ctx, databaseURL, logger); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	// Running the migrations again must be a no-op.
+	if err := db.Migrate(ctx, databaseURL, logger); err != nil {
+		t.Fatalf("migrate again: %v", err)
+	}
+
 	pool, err := db.Connect(ctx, databaseURL)
 	if err != nil {
 		t.Fatalf("connect: %v", err)
 	}
 	t.Cleanup(pool.Close)
-
-	logger := slog.New(slog.DiscardHandler)
-	if err := db.Migrate(ctx, pool, logger); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
-	// Running the migrations again must be a no-op.
-	if err := db.Migrate(ctx, pool, logger); err != nil {
-		t.Fatalf("migrate again: %v", err)
-	}
 
 	return pool
 }
@@ -90,5 +99,21 @@ func TestTitleConstraint(t *testing.T) {
 	// The CHECK constraint in the migration rejects empty titles.
 	if _, err := db.New(pool).CreateTodo(t.Context(), ""); err == nil {
 		t.Fatal("creating a todo with an empty title succeeded, want a constraint error")
+	}
+}
+
+func TestConnectSetsTimeouts(t *testing.T) {
+	t.Parallel()
+	pool := startDatabase(t)
+	ctx := t.Context()
+
+	for name, want := range map[string]string{"statement_timeout": "30s", "lock_timeout": "5s"} {
+		var got string
+		if err := pool.QueryRow(ctx, "SELECT current_setting($1)", name).Scan(&got); err != nil {
+			t.Fatalf("read %s: %v", name, err)
+		}
+		if got != want {
+			t.Errorf("%s = %q, want %q", name, got, want)
+		}
 	}
 }

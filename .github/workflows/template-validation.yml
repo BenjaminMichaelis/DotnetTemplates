@@ -170,7 +170,7 @@ jobs:
       # These mirror the generated project's own build-and-test workflow.
       # Quote arguments such as "-modfile=tools/go.mod": PowerShell splits an unquoted
       # argument that starts with "-" at the first ".".
-      - name: Check Go modules, generated code, and vet
+      - name: Check Go modules, generated code, SQL queries, and vet
         id: go-checks
         if: steps.validate.outputs.go_module_dir != ''
         working-directory: ${{ inputs.output_dir_prefix }}-${{ matrix.variant }}/${{ steps.validate.outputs.go_module_dir }}
@@ -190,6 +190,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           git diff --no-index --exit-code -- $before .
           if ($LASTEXITCODE -ne 0) { throw "Generated Go code is out of date; regenerate it in the template." }
+
+          go tool "-modfile=tools/go.mod" sqlc vet
+          if ($LASTEXITCODE -ne 0) { throw "sqlc vet found a problem in the generated project's queries." }
 
           go vet ./...
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
