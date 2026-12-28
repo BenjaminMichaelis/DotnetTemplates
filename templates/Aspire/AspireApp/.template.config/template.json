@@ -44,7 +44,8 @@
           "AspireApp.Core.Tests/AspireApp.Core.Tests.csproj",
           "AspireApp.Data/AspireApp.Data.csproj",
           "AspireApp.ServiceDefaults/AspireApp.ServiceDefaults.csproj",
-          "AspireApp.Aspire.Tests/AspireApp.Aspire.Tests.csproj:integrationTests"
+          "AspireApp.Aspire.Tests/AspireApp.Aspire.Tests.csproj:integrationTests",
+          "AspireApp.Api.Tests/AspireApp.Api.Tests.csproj:integrationTests"
         ]
       }
     }
@@ -156,7 +157,8 @@
         {
           "condition": "(!integrationTests)",
           "exclude": [
-            "AspireApp.Aspire.Tests/**"
+            "AspireApp.Aspire.Tests/**",
+            "AspireApp.Api.Tests/**"
           ]
         },
         {

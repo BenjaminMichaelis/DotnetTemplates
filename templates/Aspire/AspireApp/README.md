@@ -62,8 +62,9 @@ Both options together:
 - **ASP.NET Core Identity** – Cookie + JWT authentication for API endpoints
 - **EF Core** – SQL Server data layer with AppHost-native `AddEFMigrations` orchestration
 - **Aspire AppHost** – Local orchestration with SQL Server container and DB viewer (dbGate)
-- **ServiceDefaults** – Shared OpenTelemetry, health checks, service discovery
+- **ServiceDefaults** – Shared OpenTelemetry, health checks, service discovery, and a per-client-IP rate limit (see [Rate limiting](#rate-limiting))
 - **Core + Tests** – Business logic projects with TUnit tests
+- **API integration tests** *(optional, `--integrationTests true`)* – In-process ASP.NET Core HTTP tests in `AspireApp.Api.Tests`
 - **Aspire integration tests** *(optional, `--integrationTests true`)* – TUnit-based tests that validate AppHost startup and distributed app behavior
 - **Terraform/Infra** – Azure Container Apps, Azure SQL, Application Insights, ACR
 - **GitHub Actions CI/CD** – Build, test, migrate DB, push container image
@@ -107,13 +108,19 @@ Run all tests (unit tests only when generated without `--integrationTests`):
 > dotnet test
 ```
 
-When generated with `--integrationTests true`, `AspireApp.Aspire.Tests` is part of the solution, so `dotnet test` runs both unit and integration tests. To run only unit tests without starting containers:
+When generated with `--integrationTests true`, `AspireApp.Api.Tests` and `AspireApp.Aspire.Tests` are part of the solution, so `dotnet test` runs both unit and integration tests. To run only unit tests without starting containers:
 
 ```cli
 > dotnet test --project AspireApp.Core.Tests/AspireApp.Core.Tests.csproj
 ```
 
-To run only integration tests:
+To run only the ASP.NET Core API tests (in-process; no Docker containers):
+
+```cli
+> dotnet test --project AspireApp.Api.Tests/AspireApp.Api.Tests.csproj
+```
+
+To run only the Aspire integration tests:
 
 ```cli
 > dotnet test --project AspireApp.Aspire.Tests/AspireApp.Aspire.Tests.csproj
@@ -130,6 +137,37 @@ Set it once for local development:
 ```cli
 > aspire secret set Parameters:auth-signing-key "<at-least-32-char-secret>"
 ```
+
+## Rate limiting
+
+The API applies a global rate limit per client IP address, using ASP.NET Core's [rate limiting middleware](https://learn.microsoft.com/aspnet/core/performance/rate-limit). It's registered by `AddDefaultRateLimiting()` in `AspireApp.ServiceDefaults/RateLimiting.cs` and turned on by `app.UseRateLimiter()` in `AspireApp/Program.cs`. This guards against one client exhausting the API ([OWASP API4: unrestricted resource consumption](https://owasp.org/API-Security/editions/2023/en/0xa4-unrestricted-resource-consumption/)).
+
+- Each client IP address can make **100 requests per 10-second fixed window**. Requests over the limit are rejected immediately; none are queued.
+- A rejected request gets `429 Too Many Requests` with a `Retry-After` header (the seconds until the window resets) and an `application/problem+json` body.
+- The health endpoints (`/health`, `/alive`) are exempt, so a busy client can't fail the platform's probes.
+- CORS preflight requests aren't counted, and 429 responses carry CORS headers, so browser clients can read them.
+- The question-submission throttle in `AspireApp.Core/QA/QuestionService.cs` (one question per client every 10 seconds) still applies separately.
+
+Change the limits in the `RateLimiting` section of `AspireApp/appsettings.json`, or with environment variables such as `RateLimiting__PermitLimit=300`:
+
+```json
+"RateLimiting": {
+  "PermitLimit": 100,
+  "Window": "00:00:10"
+}
+```
+
+Both values must be greater than zero, or the app fails at startup. To change the algorithm (for example to a sliding window or token bucket), or to partition by signed-in user instead of by IP, edit `RateLimiting.cs`.
+
+Limits are kept in memory by each app instance. With several replicas, a client can make up to `PermitLimit` requests per window on each replica. Use an API gateway or a shared store if you need one limit across replicas.
+
+### Client IP addresses behind a proxy
+
+The limiter partitions on `HttpContext.Connection.RemoteIpAddress`. Behind a reverse proxy or load balancer, that's the proxy's address, not the client's. This includes the Azure Container Apps ingress that `Infra/` deploys to. Until the app processes `X-Forwarded-For`, **every client shares one partition**, so 100 requests per 10 seconds applies to all traffic each replica receives.
+
+Before raising this limit in production, have the app process forwarded headers. Configure the [Forwarded Headers Middleware](https://learn.microsoft.com/aspnet/core/host-and-deploy/proxy-load-balancer) to trust only your proxy (`KnownProxies` / `KnownNetworks`), and call `app.UseForwardedHeaders()` before `app.UseRateLimiter()` and `app.UseHsts()`. Setting `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` also enables the middleware, but it accepts forwarded headers from any address. Use it only when clients can reach the app solely through the proxy, which must append the client's address to `X-Forwarded-For`. Otherwise a client can spoof the header to choose its own partition.
+
+Each IPv6 address gets its own partition, so a client that controls a whole IPv6 prefix can spread its requests across many addresses. If that matters, partition on the network prefix in `RateLimiting.cs`, or enforce limits at the edge (for example Azure Front Door or API Management).
 
 ## Container / Docker
 

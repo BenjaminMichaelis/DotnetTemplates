@@ -33,6 +33,9 @@ public static class Extensions
 
             builder.AddDefaultHealthChecks();
 
+            // Per-client-IP request limit; the app's pipeline must call app.UseRateLimiter().
+            builder.AddDefaultRateLimiting();
+
             builder.Services.AddServiceDiscovery();
 
             builder.Services.ConfigureHttpClientDefaults(http =>
@@ -132,6 +135,9 @@ public static class Extensions
             // so the checks answer only connections that arrived on that port. This overload compares
             // HttpContext.Connection.LocalPort; RequireHost("*:port") would trust the Host header, which a client sets
             // (https://learn.microsoft.com/aspnet/core/host-and-deploy/health-checks#require-host).
+            // Health checks are exempt from rate limiting, so a busy client can't make the platform's probes fail.
+            // On HEALTH_PORT they're middleware added here, ahead of app.UseRateLimiter(), so the limiter never sees
+            // them; mapped as endpoints, DisableRateLimiting() exempts them from the global limiter.
             if (app.Configuration.GetValue<int?>(HealthPortKey) is { } healthPort)
             {
                 app.UseHealthChecks(HealthEndpointPath, healthPort, health);
@@ -139,8 +145,8 @@ public static class Extensions
             }
             else
             {
-                app.MapHealthChecks(HealthEndpointPath, health);
-                app.MapHealthChecks(AlivenessEndpointPath, alive);
+                app.MapHealthChecks(HealthEndpointPath, health).DisableRateLimiting();
+                app.MapHealthChecks(AlivenessEndpointPath, alive).DisableRateLimiting();
             }
 
             return app;

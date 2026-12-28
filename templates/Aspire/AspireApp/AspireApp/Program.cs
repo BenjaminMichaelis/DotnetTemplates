@@ -130,6 +130,11 @@ app.UseExceptionHandler();
 // Enable CORS
 app.UseCors("AllowedOrigins");
 
+// Per-client-IP rate limit (AddDefaultRateLimiting in ServiceDefaults; limits in the "RateLimiting" configuration
+// section). After UseCors so a 429 carries CORS headers the browser can read and preflights aren't counted; ahead of
+// authentication so sign-in attempts count too. Behind a reverse proxy, process forwarded headers before this (README).
+app.UseRateLimiter();
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
@@ -162,3 +167,5 @@ internal sealed class NoOpEmailSender<TUser> : IEmailSender<TUser> where TUser :
     public Task SendPasswordResetLinkAsync(TUser user, string email, string resetLink) => Task.CompletedTask;
     public Task SendPasswordResetCodeAsync(TUser user, string email, string resetCode) => Task.CompletedTask;
 }
+
+public partial class Program { }
