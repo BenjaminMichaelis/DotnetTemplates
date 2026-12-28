@@ -1,7 +1,7 @@
 namespace AspireApp.Core;
 
 // Errors the domain raises on purpose, whose messages are safe to show the caller. The API maps each to a status code
-// (ExceptionHandlingMiddleware); any other exception, including framework InvalidOperationExceptions, is a logged 500
+// (DomainExceptionHandler); any other exception, including framework InvalidOperationExceptions, is a logged 500
 // with no details.
 
 /// <summary>The requested resource doesn't exist (404).</summary>
