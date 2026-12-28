@@ -2,12 +2,21 @@
 # The schema is read from the goose migrations, so the generated code always
 # matches the database the migrations create.
 # Regenerate with `task generate` (or `go generate ./...`). Never edit the generated files.
+# `task check` and CI also run `sqlc vet`, which applies the rules at the end of this file.
 # Docs: https://docs.sqlc.dev/en/stable/reference/config.html
 version: "2"
 sql:
   - engine: postgresql
     schema: internal/db/migrations
     queries: internal/db/queries
+    # Fail on a call to a function that doesn't exist, such as a misspelled lenght(title).
+    # Without this, sqlc types the result as interface{} and the query fails only when it runs.
+    strict_function_checks: true
+    rules:
+      - unreadable-mutation
+      - mutations-report-rows
+      - no-delete-without-where
+      - no-update-without-where
     gen:
       go:
         package: db
@@ -15,6 +24,39 @@ sql:
         sql_package: pgx/v5
         emit_interface: true
         emit_empty_slices: true
+        # Generate structs only for tables and enums that a query uses.
+        omit_unused_structs: true
         overrides:
           - db_type: timestamptz
             go_type: time.Time
+
+# Rules for `sqlc vet`. Each rule is a CEL expression; true means the query fails.
+# They read only the query text, so vet needs no database.
+# To skip a rule for one query, put `-- @sqlc-vet-disable <rule>` above it with a comment saying why.
+# Docs: https://docs.sqlc.dev/en/stable/howto/vet.html
+rules:
+  # These rules are regular expressions over the query text, not a SQL parser, so they are a
+  # safety net rather than a guarantee. Each one scans the query from the start one token at a
+  # time: a 'string', a "quoted name", a /* comment */, a -- comment, a $1-style parameter or
+  # any other single character. Comments and literals are skipped whole, so a WHERE, UPDATE or
+  # DELETE inside them doesn't count. A WHERE inside a subquery or CTE still satisfies the WHERE
+  # rules, so review those queries by hand.
+  #
+  # Fail safe: the scan has no token for any other $ (a $$ or $tag$ string, a t$x name) or for a
+  # comment nested in a comment, and an E'' string is caught by its own check, so an UPDATE or
+  # DELETE query containing any of these fails unreadable-mutation instead of being guessed at.
+  - name: unreadable-mutation
+    message: "These checks can't read an UPDATE/DELETE query with a $ that isn't a $1-style parameter, a nested comment or an E'' string; rewrite it without them"
+    rule: query.sql.matches("(?i)\\b(update|delete)\\b") && (!query.sql.matches("^(?:/?-?(?:'[^']*'|\"[^\"]*\"|/\\*(?:[^*/]|\\*+[^*/]|/+[^*/])*\\*+/|--[^\\n]*(?:\\n|$)|[^'\"/*$-]|\\$\\d)|\\*)*$") || query.sql.matches("(?i)^(?:/?-?(?:'[^']*'|\"[^\"]*\"|/\\*(?:[^*/]|\\*+[^*/]|/+[^*/])*\\*+/|--[^\\n]*(?:\\n|$)|[^'\"/*$-]|\\$\\d)|\\*)*/?-?e'"))
+  # UPDATE or DELETE at the start, or right after a ( or ) (a WITH clause or data-modifying CTE),
+  # with only whitespace and comments in between. ON CONFLICT ... DO UPDATE doesn't count.
+  - name: mutations-report-rows
+    message: "Use :execrows (or :one/:many with RETURNING) for UPDATE and DELETE, so the caller can tell when no row matched"
+    rule: query.cmd == "exec" && query.sql.matches("(?i)^(?:(?:/?-?(?:'[^']*'|\"[^\"]*\"|/\\*(?:[^*/]|\\*+[^*/]|/+[^*/])*\\*+/|--[^\\n]*(?:\\n|$)|[^'\"/*$-]|\\$\\d)|\\*)*[()])?(?:\\s|/\\*(?:[^*/]|\\*+[^*/]|/+[^*/])*\\*+/|--[^\\n]*(?:\\n|$))*(update|delete)\\b")
+  # A WHERE counts only as a whole word outside literals and comments (not t$where, nowhere, éwhere).
+  - name: no-delete-without-where
+    message: "DELETE needs a WHERE"
+    rule: query.sql.matches("(?i)^(?:(?:/?-?(?:'[^']*'|\"[^\"]*\"|/\\*(?:[^*/]|\\*+[^*/]|/+[^*/])*\\*+/|--[^\\n]*(?:\\n|$)|[^'\"/*$-]|\\$\\d)|\\*)*[()])?(?:\\s|/\\*(?:[^*/]|\\*+[^*/]|/+[^*/])*\\*+/|--[^\\n]*(?:\\n|$))*delete\\b") && !query.sql.matches("(?i)^(?:/?-?(?:'[^']*'|\"[^\"]*\"|/\\*(?:[^*/]|\\*+[^*/]|/+[^*/])*\\*+/|--[^\\n]*(?:\\n|$)|[^'\"/*$-]|\\$\\d)|\\*)*(?:[^\\w$[:^ascii:]'\"]|/\\*(?:[^*/]|\\*+[^*/]|/+[^*/])*\\*+/|--[^\\n]*\\n)where(?:[^\\w$[:^ascii:]]|$)")
+  - name: no-update-without-where
+    message: "UPDATE needs a WHERE"
+    rule: query.sql.matches("(?i)^(?:(?:/?-?(?:'[^']*'|\"[^\"]*\"|/\\*(?:[^*/]|\\*+[^*/]|/+[^*/])*\\*+/|--[^\\n]*(?:\\n|$)|[^'\"/*$-]|\\$\\d)|\\*)*[()])?(?:\\s|/\\*(?:[^*/]|\\*+[^*/]|/+[^*/])*\\*+/|--[^\\n]*(?:\\n|$))*update\\b") && !query.sql.matches("(?i)^(?:/?-?(?:'[^']*'|\"[^\"]*\"|/\\*(?:[^*/]|\\*+[^*/]|/+[^*/])*\\*+/|--[^\\n]*(?:\\n|$)|[^'\"/*$-]|\\$\\d)|\\*)*(?:[^\\w$[:^ascii:]'\"]|/\\*(?:[^*/]|\\*+[^*/]|/+[^*/])*\\*+/|--[^\\n]*\\n)where(?:[^\\w$[:^ascii:]]|$)")

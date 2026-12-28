@@ -14,6 +14,26 @@ jobs:
   # Go has no compiler warnings to turn into errors. Instead, every check below
   # fails the build on any finding, which is the Go equivalent of
   # TreatWarningsAsErrors in the .NET templates.
+  # goose has no checksums, so it can't tell when a migration that already ran was edited.
+  # A database that applied the old version would never get the change. Add a new migration instead.
+  migrations:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The pull request's merge commit and its first parent, the base branch.
+          fetch-depth: 2
+
+      - name: Check merged migrations are unchanged
+        run: |
+          changed=$(git diff --name-status --diff-filter=MDR HEAD^1 HEAD -- api/internal/db/migrations)
+          if [ -n "$changed" ]; then
+            echo "$changed"
+            echo "::error::Migrations already on the base branch were changed, renamed or deleted. Add a new migration instead (task migration:new -- <name>)."
+            exit 1
+          fi
+
   api:
     runs-on: ubuntu-latest
     defaults:
@@ -43,6 +63,9 @@ jobs:
             echo "::error::Generated code is out of date. Run 'task generate' and commit the result."
             exit 1
           fi
+
+      - name: Check SQL queries
+        run: go tool -modfile=tools/go.mod sqlc vet
 
       - name: Vet
         run: go vet ./...
