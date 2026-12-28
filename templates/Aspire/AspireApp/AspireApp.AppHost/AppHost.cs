@@ -79,7 +79,9 @@ var backendMigrations = backend
     // EF runs the migrations with the backend as its startup project, which reads ConnectionStrings__Database.
     .WithReference(db, ConnectionStrings.DatabaseKey)
     .PublishAsMigrationScript()
-    .PublishAsMigrationBundle(publishContainer: true);
+    // Aspire would pick dotnet/runtime:10.0 here, but the bundle needs .NET 11 and the ASP.NET Core
+    // runtime (for Identity). Update the tag when you change the target framework.
+    .PublishAsMigrationBundle(publishContainer: true, baseImage: "mcr.microsoft.com/dotnet/aspnet:11.0");
 
 backend.WithEnvironment("Auth__SigningKey", authSigningKey);
 
