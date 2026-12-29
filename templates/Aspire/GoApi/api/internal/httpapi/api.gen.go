@@ -56,8 +56,14 @@ type UpdateTodo struct {
 // BadRequest An RFC 9457 problem details object.
 type BadRequest = Problem
 
+// InternalServerError An RFC 9457 problem details object.
+type InternalServerError = Problem
+
 // NotFound An RFC 9457 problem details object.
 type NotFound = Problem
+
+// TooManyRequests An RFC 9457 problem details object.
+type TooManyRequests = Problem
 
 // CreateTodoJSONRequestBody defines body for CreateTodo for application/json ContentType.
 type CreateTodoJSONRequestBody = NewTodo
@@ -330,7 +336,18 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 
 type BadRequestApplicationProblemPlusJSONResponse Problem
 
+type InternalServerErrorApplicationProblemPlusJSONResponse Problem
+
 type NotFoundApplicationProblemPlusJSONResponse Problem
+
+type TooManyRequestsResponseHeaders struct {
+	RetryAfter *int
+}
+type TooManyRequestsApplicationProblemPlusJSONResponse struct {
+	Body Problem
+
+	Headers TooManyRequestsResponseHeaders
+}
 
 type ListTodosRequestObject struct {
 }
@@ -349,6 +366,47 @@ func (response ListTodos200JSONResponse) VisitListTodosResponse(w http.ResponseW
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTodos429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response ListTodos429ApplicationProblemPlusJSONResponse) VisitListTodosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTodos500ApplicationProblemPlusJSONResponse struct {
+	InternalServerErrorApplicationProblemPlusJSONResponse
+}
+
+func (response ListTodos500ApplicationProblemPlusJSONResponse) VisitListTodosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -391,6 +449,47 @@ func (response CreateTodo400ApplicationProblemPlusJSONResponse) VisitCreateTodoR
 	return err
 }
 
+type CreateTodo429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response CreateTodo429ApplicationProblemPlusJSONResponse) VisitCreateTodoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTodo500ApplicationProblemPlusJSONResponse struct {
+	InternalServerErrorApplicationProblemPlusJSONResponse
+}
+
+func (response CreateTodo500ApplicationProblemPlusJSONResponse) VisitCreateTodoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeleteTodoRequestObject struct {
 	ID int64 `json:"id"`
 }
@@ -419,6 +518,47 @@ func (response DeleteTodo404ApplicationProblemPlusJSONResponse) VisitDeleteTodoR
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteTodo429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteTodo429ApplicationProblemPlusJSONResponse) VisitDeleteTodoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteTodo500ApplicationProblemPlusJSONResponse struct {
+	InternalServerErrorApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteTodo500ApplicationProblemPlusJSONResponse) VisitDeleteTodoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -457,6 +597,47 @@ func (response GetTodo404ApplicationProblemPlusJSONResponse) VisitGetTodoRespons
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTodo429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response GetTodo429ApplicationProblemPlusJSONResponse) VisitGetTodoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTodo500ApplicationProblemPlusJSONResponse struct {
+	InternalServerErrorApplicationProblemPlusJSONResponse
+}
+
+func (response GetTodo500ApplicationProblemPlusJSONResponse) VisitGetTodoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -512,6 +693,47 @@ func (response UpdateTodo404ApplicationProblemPlusJSONResponse) VisitUpdateTodoR
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateTodo429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateTodo429ApplicationProblemPlusJSONResponse) VisitUpdateTodoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateTodo500ApplicationProblemPlusJSONResponse struct {
+	InternalServerErrorApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateTodo500ApplicationProblemPlusJSONResponse) VisitUpdateTodoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalServerErrorApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -722,22 +944,25 @@ func (sh *strictHandler) UpdateTodo(w http.ResponseWriter, r *http.Request, id i
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"vFZRb9s2EP4rxG1AH6bJapNtmN7SdA0CFEWQpdhDW6AX8Wyzk0iOPCc1DP334SjZlm21Xto1byKPvLvv",
-	"u+94WkHlGu8sWY5QriBQ9M5GSovnqK/pnwVFllXlLJNNn+h9bSpk4+zEB3dbU/PTx+is2GI1pwbl68dA",
-	"Uyjhh8k2xKSzxslVdwvats1AU6yC8eIOSriZkwpdWHWPUVnH6g5ro3NoM3jt+KVbWP34GUW3CBUp7ajL",
-	"iT6ZyDnI8d6HhHhN9zdOu5ST1kY8YH0VnKfARmidYh0pAz/YWgEbrkk+Gvz0iuyM51A+K4oMGmPX66cZ",
-	"eGSmICm9e/cnZMBLT1BC5GDsLGUixJlAGsq3vdP3m2Pu9iNVLCSusZarPaRnVl2/PFe/n/7ym+ppVJoY",
-	"TR1Vdz2H/dw7u3ztpZOBsZHRVjRqjIy8iAOTsUwzCmLb8HFwiwNWdKkPUx/I5klUf52cq3TUYyDLmbqf",
-	"k1WmU1Qy6Fy9iSRb7NTUWK14IDxj0/IsehNIaYzzW4dB54ekrzdWx6oh1jWyDfqx6qz1s0uzSLYmJj0I",
-	"detcTWjlUhUImfRZ6oapCw0ylKCR6Wc2DY3lbfTOWWP511PIHlSNhdcPi7pHitEDSrYIh3CGQcbYepOs",
-	"X9FzRwj9ji05hHoIqU2NM3XjEj+7ulTy7gWsOFd/aNHv3EQ1NTWpqQmRM1GuVWFh1QfG+LeakaWATB9E",
-	"6YHWyyTwC6cihTsKSuodpliRaD8tLNaTObNHbyboTT4jm89cvqlYmZQqGUEGdxRil+XTvMgLYdB5sugN",
-	"lHCSF/kJJLLmiXvxN2GnXVrNKOlHipNecGlveGUi36QT2e5UelYUX3j8Dx99w9TEY6+/RNr2MmAIuPzc",
-	"KEh5Z8rVWl6KxHk/BhZNg2HZJ6+wrruzaXB5F0dQniedp+idUijyc6eXD0L4JWDredTuSpHDgtoDYp/+",
-	"b2G3MQ/563s7cZOoOS2Kz/nbJDgZ/Izsct1RqHDtr80G8pqsjG67TpJ+OyzAi7S/KcAOHafjLSiO0xzp",
-	"fOoew+lxDJufl10EXQ5bBNl4R1wQj+dZPErZBuX6eqgXxD1OdbtUly+61sCADTGFCOXbFRiJKE8FZGCx",
-	"ScNIw756swGkozOsfZ+BX4xwOpge36f/BgH+Uws+Ti37kfoNLfhtMrgmX8uo6aTwJKo0URRarfrRaJxV",
-	"kZFJOrpt/x0A",
+	"1Ffdbts4E32VAb8P6MWqsvPTXdR75aZtEKBbBEmKXrQFOhZHNrsSySVHSYRA774gJdlyrCbN7jZFbwxR",
+	"FDlnzpz58Y3ITGmNJs1ezG6EI2+N9hQXL1Ce0V8VeQ6rzGgmHR/R2kJlyMroiXVmUVD5yxdvdNjz2YpK",
+	"DE//d5SLmfjfZGNi0u76yWl7SjRNkwhJPnPKhuvETFysCFxrFq7QgzYMl1gomYomESeayWkszsldknvl",
+	"nHGPCW6uodJ0bSljkuAjCKCAIoUAXBKjKkB5KChnMBX/DpUnYIcZnUhgA7nSEnjgpNJxWZiljy6+Nfza",
+	"VFo+PuneVC4jkIZa2ulaeY6YLoz5A3XdycE/LjTlISsUaQYfftgYKFHXPYE+hfeoGHLj4IzY1U/nOZMD",
+	"T5nR0ieBXQ3sasAlKp2KRKwIJbnoxuBEWG7bPm+vCGG7CiYWlBtHMVyarnmjU1UUsCDAojBXJIOJjd9c",
+	"WxIzoTTTklxwsWn6/QjhLV1dGGnCI0qpgm0sTp2x5FiRF7McC0+JsINXN4IVFxQeSrx+Q3rJKzHbn04T",
+	"USrdr/cSYZGZXHDm48dzkfRoPDullyIgCU4oR1LMPnSXflp/ZhZfKOOggD5COxzNNZy9PoLnh89+gy74",
+	"XRp4aI+n4jb2dn9ATg8nEUp7Rp3R6KZn5MqPkZps+Ng51SXfLvRBqXni4f3BUZunFh1pTuAq6Ea1VShu",
+	"yBTeeQqv7sjjubfKEUj0q4VBF8WwC6m2Y1hvRyPs9p6tvR+LTq+fbZpDohXEJAemFsYUhDocyhwhk5zH",
+	"HM6NK5HFTEhkesqqpDHcSm59qzT/eiiSB0WjsvJhVm+RouSAko2HQ3eGRsbYehd3/0HO3UPod0zJoau7",
+	"LjUxcXIzLvH56QmEau0w4xReyaDfUFRzVRDkynnuaqSrNHxm9H/CkjQ5ZPoclO6oX0aBH5u+8YV4uxwz",
+	"CtpXXWeerJgtWjVBq9Il6XRp0nXEZlGpAZFIxCU536LcS6fpNDBoLGm0SszEQTpND0QkaxW5D/dN2EgT",
+	"V0uK+gnBiX0npLd4ozxfxC+S7Ulmfzq9o2XttirFVPr7elawtMllgc5h/bXeGnEnYApJnlvOY1893H/+",
+	"NTNrBya3m2+TiGfT6f3nxmal2HqqskRXd4SFptXii4is8SPMHsXcih636iTPL4ysH8TqXWT2PbDZlj+7",
+	"ipqdYO79Z2Y3Nndj1tWTyE0brG8hfTA0//j4tmED7H1okkEaTW6UbNqKURDTbtBfxvfroG+F4HC81ISL",
+	"Y79s75Qdb4f3O7Oeen88a63fG9aS8WpzTDzOzfRR5DmQ5c9F7zFxxy0sajh52ZYddFgSx6H8w41QwctQ",
+	"+kUiNJZxuJDidmUYTtn3ziTNp0TYaiSOg2ng+9S2gYFvKm+Po59uRPp35e0nk94Z2SKMK638nniIUwmg",
+	"ltCNV8po8IxMafyj9vcA",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

@@ -72,3 +72,21 @@ func recoverServe(t *testing.T, handler http.Handler) (err error) {
 
 	return nil
 }
+
+func TestRecoverKeepsFlusher(t *testing.T) {
+	t.Parallel()
+	handler := httpapi.Recover(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		flusher, ok := w.(http.Flusher)
+		if !ok {
+			t.Fatal("the writer Recover passes on is not an http.Flusher")
+		}
+		_, _ = w.Write([]byte("data: hello\n\n"))
+		flusher.Flush()
+	}), slog.New(slog.DiscardHandler))
+
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/events", nil))
+	if !rec.Flushed {
+		t.Fatal("the response was not flushed")
+	}
+}

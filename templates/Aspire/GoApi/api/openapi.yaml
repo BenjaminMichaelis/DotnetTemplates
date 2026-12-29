@@ -19,6 +19,10 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/Todo"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
     post:
       operationId: createTodo
       summary: Create a todo.
@@ -37,6 +41,10 @@ paths:
                 $ref: "#/components/schemas/Todo"
         "400":
           $ref: "#/components/responses/BadRequest"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
   /api/todos/{id}:
     parameters:
       - name: id
@@ -57,6 +65,10 @@ paths:
                 $ref: "#/components/schemas/Todo"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
     put:
       operationId: updateTodo
       summary: Replace a todo's title and completion state.
@@ -77,6 +89,10 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
     delete:
       operationId: deleteTodo
       summary: Delete a todo.
@@ -85,8 +101,33 @@ paths:
           description: The todo was deleted.
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 components:
   responses:
+    TooManyRequests:
+      description: >-
+        This client sent too many requests. Wait for Retry-After seconds,
+        then try again.
+      headers:
+        Retry-After:
+          description: Seconds to wait before the next request will be allowed.
+          schema:
+            type: integer
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    InternalServerError:
+      description: >-
+        An unexpected server error. The detail is left out; use traceId to find
+        the request in the logs.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
     BadRequest:
       description: The request was not valid.
       content:

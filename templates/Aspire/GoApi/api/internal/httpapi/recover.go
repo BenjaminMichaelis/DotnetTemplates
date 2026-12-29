@@ -63,7 +63,16 @@ func (w *trackingWriter) Write(b []byte) (int, error) {
 	return w.ResponseWriter.Write(b) //nolint:wrapcheck // A plain pass-through, like the wrapped writer.
 }
 
-// Unwrap lets [http.ResponseController] reach the underlying writer, for example to flush.
+// Flush keeps [http.Flusher] working for code that checks for it directly, such
+// as a server-sent events handler: an embedded interface hides the wrapped
+// writer's other methods. Flushing sends the headers, so the response has started.
+func (w *trackingWriter) Flush() {
+	w.started = true
+	_ = http.NewResponseController(w.ResponseWriter).Flush()
+}
+
+// Unwrap lets [http.ResponseController] reach the underlying writer, for example
+// to set deadlines or hijack the connection.
 func (w *trackingWriter) Unwrap() http.ResponseWriter {
 	return w.ResponseWriter
 }
