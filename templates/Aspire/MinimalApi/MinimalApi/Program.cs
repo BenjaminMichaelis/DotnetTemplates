@@ -11,7 +11,7 @@ using Microsoft.IdentityModel.Tokens;
 using MinimalApi.Core;
 using MinimalApi.Data;
 using MinimalApi.Endpoints;
-using MinimalApi.Middleware;
+using MinimalApi.ErrorHandling;
 
 using Scalar.AspNetCore;
 
@@ -33,6 +33,9 @@ if (!string.IsNullOrEmpty(builder.Configuration["APPLICATIONINSIGHTS_CONNECTION_
 
 // Add services to the container.
 builder.Services.AddProblemDetails();
+// Maps the domain exceptions (NotFound/Conflict/Forbidden) to 404/409/403 problem details. Any other exception
+// falls through to UseExceptionHandler()'s logged 500, which carries a traceId but no exception details.
+builder.Services.AddExceptionHandler<DomainExceptionHandler>();
 builder.Services.AddOpenApi();
 
 // Add CORS for cross-origin clients
@@ -129,6 +132,8 @@ app.MapDefaultEndpoints();
 
 // Configure the HTTP request pipeline.
 app.UseExceptionHandler();
+// Gives empty-body error responses (unmatched route 404, 405, auth challenges) a problem details body.
+app.UseStatusCodePages();
 
 // Enable CORS
 app.UseCors("AllowedOrigins");
@@ -144,9 +149,6 @@ else
     app.UseHsts();
     app.UseHttpsRedirection();
 }
-
-// Add exception handling middleware
-app.UseMiddleware<ExceptionHandlingMiddleware>();
 
 // Per-client-IP rate limit (AddDefaultRateLimiting in ServiceDefaults; limits in the "RateLimiting" configuration
 // section). After UseCors so a 429 carries CORS headers the browser can read and preflights aren't counted, and after

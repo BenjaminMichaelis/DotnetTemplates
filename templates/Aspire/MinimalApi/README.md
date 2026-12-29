@@ -30,7 +30,7 @@ Both options together:
 
 ## .NET SDK version
 
-Generated projects target .NET 11 and C# 15. This template includes a `global.json` file selecting SDK 11.0.100 with `latestFeature` roll-forward. To update the SDK version used by generated projects and CI validation, update `global.json`.
+Generated projects target .NET 11 and C# 15. This template includes a `global.json` file selecting a .NET 11 SDK with `latestFeature` roll-forward. To update the SDK version used by generated projects and CI validation, update `global.json`.
 
 Deployment hosts must meet .NET 11's CPU requirements: x86-64-v2 on x86/x64 and LSE on Windows Arm64.
 
