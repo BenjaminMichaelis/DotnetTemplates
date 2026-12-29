@@ -47,6 +47,14 @@ resource "azurerm_container_app" "app" {
         value = "8081"
       }
 
+      # The ingress is the only way in and appends the client's address to X-Forwarded-For, so the app takes the
+      # client IP (which the rate limiter partitions on) and scheme from the last forwarded entry, ForwardLimit 1.
+      # https://learn.microsoft.com/aspnet/core/host-and-deploy/proxy-load-balancer
+      env {
+        name  = "ASPNETCORE_FORWARDEDHEADERS_ENABLED"
+        value = "true"
+      }
+
       dynamic "env" {
         for_each = var.env_vars
         content {

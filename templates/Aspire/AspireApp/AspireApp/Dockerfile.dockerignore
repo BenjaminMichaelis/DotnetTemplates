@@ -43,4 +43,9 @@ Infra/
 
 # Test projects (not deployed)
 AspireApp.Core.Tests/
+AspireApp.Api.Tests/
+AspireApp.Aspire.Tests/
+
+# Frontend (built and deployed separately)
+AspireApp.Web/
 

@@ -25,6 +25,7 @@
   <Project Path="AspireApp.Web/AspireApp.Web.csproj" />
   <!--#endif-->
   <!--#if (integrationTests)-->
+  <Project Path="AspireApp.Api.Tests/AspireApp.Api.Tests.csproj" />
   <Project Path="AspireApp.Aspire.Tests/AspireApp.Aspire.Tests.csproj" />
   <!--#endif-->
   <Project Path="AspireApp.Core.Tests/AspireApp.Core.Tests.csproj" />
