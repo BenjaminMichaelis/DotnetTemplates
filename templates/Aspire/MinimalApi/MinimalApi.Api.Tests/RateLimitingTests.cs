@@ -4,6 +4,8 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Hosting;
 
 using TUnit.AspNetCore;
 
@@ -56,43 +58,37 @@ public class RateLimitingTests : WebApplicationTest<LowRateLimitApiFactory, Prog
     }
 
     [Test]
+    [Arguments("/", true)]
+    [Arguments("/health", true)] // On the public port /health runs the database check, so it counts like any request.
+    [Arguments("/alive", false)] // No dependencies, and what the AppHost polls.
+    public async Task PublicEndpoint_AfterTheLimitIsUsedUp_IsRateLimitedUnlessExempt(string path, bool rateLimited)
+    {
+        using var client = Factory.CreateClient();
+        await LowRateLimitApiFactory.UseUpTheLimitAsync(client);
+
+        using var response = await client.GetAsync(path);
+
+        await Assert.That(response.StatusCode == HttpStatusCode.TooManyRequests).IsEqualTo(rateLimited);
+    }
+
+    [Test]
     public async Task RequestOverTheLimit_FromAllowedOrigin_ExposesRetryAfter()
     {
         using var client = Factory.CreateClient();
-        client.DefaultRequestHeaders.Add("Origin", "http://localhost:5173");
-
-        await LowRateLimitApiFactory.UseUpTheLimitAsync(client);
-
-        using var response = await client.GetAsync("/");
-
-        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.TooManyRequests);
-        await Assert.That(response.Headers.GetValues("Access-Control-Allow-Origin")).Contains("http://localhost:5173");
-        await Assert.That(response.Headers.GetValues("Access-Control-Expose-Headers")).Contains("Retry-After");
+        await RateLimitingAssertions.CrossOrigin429ExposesRetryAfterAsync(client, LowRateLimitApiFactory.DevelopmentOrigin);
     }
+}
 
+/// <summary>
+/// The production CORS policy, which allows only the configured origins, also exposes Retry-After.
+/// </summary>
+public class RateLimitingProductionTests : WebApplicationTest<LowRateLimitProductionApiFactory, Program>
+{
     [Test]
-    public async Task Alive_IsNotRateLimited()
+    public async Task RequestOverTheLimit_FromAllowedOrigin_ExposesRetryAfter()
     {
         using var client = Factory.CreateClient();
-
-        for (var i = 0; i <= LowRateLimitApiFactory.PermitLimit; i++)
-        {
-            using var response = await client.GetAsync("/alive");
-            await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
-        }
-    }
-
-    [Test]
-    public async Task PublicHealth_WhichChecksTheDatabase_IsRateLimited()
-    {
-        // Without HEALTH_PORT, /health is on the public port and runs the database check, so it counts like any other
-        // request rather than giving anonymous clients an unlimited way to hit the database.
-        using var client = Factory.CreateClient();
-        await LowRateLimitApiFactory.UseUpTheLimitAsync(client);
-
-        using var response = await client.GetAsync("/health");
-
-        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.TooManyRequests);
+        await RateLimitingAssertions.CrossOrigin429ExposesRetryAfterAsync(client, LowRateLimitProductionApiFactory.AllowedOrigin);
     }
 }
 
@@ -104,7 +100,7 @@ public class RateLimitingHealthPortTests : WebApplicationTest<LowRateLimitHealth
     [Test]
     [Arguments("/alive")]
     [Arguments("/health")]
-    public async Task HealthEndpointsOnHealthPort_AfterTheApiLimitIsUsedUp_AreNotRateLimited(string path)
+    public async Task HealthEndpointOnHealthPort_AfterTheApiLimitIsUsedUp_StillAnswers(string path)
     {
         using var client = Factory.CreateClient();
         await LowRateLimitApiFactory.UseUpTheLimitAsync(client);
@@ -114,11 +110,24 @@ public class RateLimitingHealthPortTests : WebApplicationTest<LowRateLimitHealth
         client.DefaultRequestHeaders.Add(LowRateLimitApiFactory.LocalPortHeader, LowRateLimitHealthPortApiFactory.HealthPort);
         using var response = await client.GetAsync(path);
 
-        await Assert.That(response.StatusCode).IsNotEqualTo(HttpStatusCode.TooManyRequests);
-        if (path == "/alive")
-        {
-            await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
-        }
+        // The health check ran and reported a status (the test database is unreachable, so /health may be Unhealthy).
+        await Assert.That(await response.Content.ReadAsStringAsync()).IsIn(Enum.GetNames<HealthStatus>());
+    }
+}
+
+internal static class RateLimitingAssertions
+{
+    public static async Task CrossOrigin429ExposesRetryAfterAsync(HttpClient client, string origin)
+    {
+        client.DefaultRequestHeaders.Add("Origin", origin);
+
+        await LowRateLimitApiFactory.UseUpTheLimitAsync(client);
+
+        using var response = await client.GetAsync("/");
+
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.TooManyRequests);
+        await Assert.That(response.Headers.GetValues("Access-Control-Allow-Origin")).Contains(origin);
+        await Assert.That(response.Headers.GetValues("Access-Control-Expose-Headers")).Contains("Retry-After");
     }
 }
 
@@ -131,6 +140,9 @@ public class LowRateLimitApiFactory : TestWebApplicationFactory<Program>
     public const int PermitLimit = 3;
     public const string RemoteIpHeader = "X-Test-Remote-Ip";
     public const string LocalPortHeader = "X-Test-Local-Port";
+
+    /// <summary>In Development the CORS policy allows any localhost origin.</summary>
+    public const string DevelopmentOrigin = "http://localhost:5173";
 
     /// <summary>Makes <see cref="PermitLimit"/> requests, each of which must succeed.</summary>
     public static async Task UseUpTheLimitAsync(HttpClient client)
@@ -195,4 +207,19 @@ public sealed class LowRateLimitHealthPortApiFactory : LowRateLimitApiFactory
 
     protected override void AddConfiguration(IDictionary<string, string?> configuration) =>
         configuration[Microsoft.Extensions.Hosting.Extensions.HealthPortKey] = HealthPort;
+}
+
+/// <summary>Runs in Production, where the CORS policy allows only the configured origins.</summary>
+public sealed class LowRateLimitProductionApiFactory : LowRateLimitApiFactory
+{
+    public const string AllowedOrigin = "https://app.example.test";
+
+    protected override void AddConfiguration(IDictionary<string, string?> configuration) =>
+        configuration["AllowedOrigins:0"] = AllowedOrigin;
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        base.ConfigureWebHost(builder);
+        builder.UseEnvironment(Environments.Production);
+    }
 }
