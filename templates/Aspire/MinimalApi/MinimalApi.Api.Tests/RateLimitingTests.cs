@@ -1,4 +1,9 @@
+using System.Globalization;
 using System.Text.Json;
+
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.DependencyInjection;
 
 using TUnit.AspNetCore;
 
@@ -21,7 +26,7 @@ public class RateLimitingTests : WebApplicationTest<LowRateLimitApiFactory, Prog
             client.DefaultRequestHeaders.Accept.ParseAdd(accept);
         }
 
-        await UseUpTheLimitAsync(client);
+        await LowRateLimitApiFactory.UseUpTheLimitAsync(client);
 
         using var response = await client.GetAsync("/");
 
@@ -35,12 +40,28 @@ public class RateLimitingTests : WebApplicationTest<LowRateLimitApiFactory, Prog
     }
 
     [Test]
+    public async Task ClientsAtDifferentIpAddresses_HaveSeparateLimits()
+    {
+        using var clientA = Factory.CreateClient();
+        clientA.DefaultRequestHeaders.Add(LowRateLimitApiFactory.RemoteIpHeader, "203.0.113.10");
+        using var clientB = Factory.CreateClient();
+        clientB.DefaultRequestHeaders.Add(LowRateLimitApiFactory.RemoteIpHeader, "203.0.113.20");
+
+        await LowRateLimitApiFactory.UseUpTheLimitAsync(clientA);
+        using var limited = await clientA.GetAsync("/");
+        await Assert.That(limited.StatusCode).IsEqualTo(HttpStatusCode.TooManyRequests);
+
+        // B still gets its full quota after A has used up A's.
+        await LowRateLimitApiFactory.UseUpTheLimitAsync(clientB);
+    }
+
+    [Test]
     public async Task RequestOverTheLimit_FromAllowedOrigin_ExposesRetryAfter()
     {
         using var client = Factory.CreateClient();
         client.DefaultRequestHeaders.Add("Origin", "http://localhost:5173");
 
-        await UseUpTheLimitAsync(client);
+        await LowRateLimitApiFactory.UseUpTheLimitAsync(client);
 
         using var response = await client.GetAsync("/");
 
@@ -62,29 +83,105 @@ public class RateLimitingTests : WebApplicationTest<LowRateLimitApiFactory, Prog
             await Assert.That(response.StatusCode).IsNotEqualTo(HttpStatusCode.TooManyRequests);
         }
     }
-    private static async Task UseUpTheLimitAsync(HttpClient client)
+}
+
+/// <summary>
+/// With HEALTH_PORT set, as Infra sets it, the health checks are middleware on that port, ahead of the rate limiter.
+/// </summary>
+public class RateLimitingHealthPortTests : WebApplicationTest<LowRateLimitHealthPortApiFactory, Program>
+{
+    [Test]
+    [Arguments("/alive")]
+    [Arguments("/health")]
+    public async Task HealthEndpointsOnHealthPort_AfterTheApiLimitIsUsedUp_AreNotRateLimited(string path)
     {
-        for (var i = 0; i < LowRateLimitApiFactory.PermitLimit; i++)
+        using var client = Factory.CreateClient();
+        await LowRateLimitApiFactory.UseUpTheLimitAsync(client);
+        using var limited = await client.GetAsync("/");
+        await Assert.That(limited.StatusCode).IsEqualTo(HttpStatusCode.TooManyRequests);
+
+        client.DefaultRequestHeaders.Add(LowRateLimitApiFactory.LocalPortHeader, LowRateLimitHealthPortApiFactory.HealthPort);
+        using var response = await client.GetAsync(path);
+
+        await Assert.That(response.StatusCode).IsNotEqualTo(HttpStatusCode.TooManyRequests);
+        if (path == "/alive")
+        {
+            await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+        }
+    }
+}
+
+/// <summary>
+/// Lowers the rate limit to a few requests a minute. TestServer connections have no addresses, so test-only headers
+/// stand in for the client's IP address and the port a connection arrived on.
+/// </summary>
+public class LowRateLimitApiFactory : TestWebApplicationFactory<Program>
+{
+    public const int PermitLimit = 3;
+    public const string RemoteIpHeader = "X-Test-Remote-Ip";
+    public const string LocalPortHeader = "X-Test-Local-Port";
+
+    /// <summary>Makes <see cref="PermitLimit"/> requests, each of which must succeed.</summary>
+    public static async Task UseUpTheLimitAsync(HttpClient client)
+    {
+        for (var i = 0; i < PermitLimit; i++)
         {
             using var allowed = await client.GetAsync("/");
             await Assert.That(allowed.StatusCode).IsEqualTo(HttpStatusCode.OK);
         }
     }
-}
 
-/// <summary>Lowers the rate limit to a few requests a minute.</summary>
-public sealed class LowRateLimitApiFactory : TestWebApplicationFactory<Program>
-{
-    public const int PermitLimit = 3;
+    protected virtual void AddConfiguration(IDictionary<string, string?> configuration)
+    {
+    }
 
     protected override void ConfigureStartupConfiguration(IConfigurationBuilder configurationBuilder)
     {
-        configurationBuilder.AddInMemoryCollection(new Dictionary<string, string?>
+        var configuration = new Dictionary<string, string?>
         {
             ["ConnectionStrings:Database"] = "Server=localhost;Database=MinimalApiTests;TrustServerCertificate=True",
             ["Auth:SigningKey"] = "ThisIsATestSigningKeyAtLeast32CharactersLong",
-            ["RateLimiting:PermitLimit"] = PermitLimit.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["RateLimiting:PermitLimit"] = PermitLimit.ToString(CultureInfo.InvariantCulture),
             ["RateLimiting:Window"] = "00:01:00",
-        });
+        };
+        AddConfiguration(configuration);
+        configurationBuilder.AddInMemoryCollection(configuration);
     }
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        base.ConfigureWebHost(builder);
+        builder.ConfigureServices(services => services.AddTransient<IStartupFilter, ConnectionFromHeaders>());
+    }
+
+    private sealed class ConnectionFromHeaders : IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+        {
+            app.Use((context, nextMiddleware) =>
+            {
+                if (IPAddress.TryParse(context.Request.Headers[RemoteIpHeader], out var remoteIp))
+                {
+                    context.Connection.RemoteIpAddress = remoteIp;
+                }
+
+                if (int.TryParse(context.Request.Headers[LocalPortHeader], out var localPort))
+                {
+                    context.Connection.LocalPort = localPort;
+                }
+
+                return nextMiddleware(context);
+            });
+            next(app);
+        };
+    }
+}
+
+/// <summary>Also sets HEALTH_PORT.</summary>
+public sealed class LowRateLimitHealthPortApiFactory : LowRateLimitApiFactory
+{
+    public const string HealthPort = "8081";
+
+    protected override void AddConfiguration(IDictionary<string, string?> configuration) =>
+        configuration[Microsoft.Extensions.Hosting.Extensions.HealthPortKey] = HealthPort;
 }

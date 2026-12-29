@@ -1,15 +1,15 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 
+using AspireApp.Core;
+using AspireApp.Core.QA;
+using AspireApp.Data;
+
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
-
-using AspireApp.Core;
-using AspireApp.Core.QA;
-using AspireApp.Data;
 
 using TUnit.AspNetCore;
 
