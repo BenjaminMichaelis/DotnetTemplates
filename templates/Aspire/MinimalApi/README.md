@@ -125,7 +125,7 @@ The API applies a global rate limit per client IP address, using ASP.NET Core's 
 
 - Each client IP address can make **100 requests per 10-second fixed window**. Requests over the limit are rejected immediately; none are queued.
 - A rejected request gets `429 Too Many Requests` with a `Retry-After` header (the seconds until the window resets) and an `application/problem+json` body.
-- The health endpoints (`/health`, `/alive`) are exempt, so a busy client can't fail the platform's probes.
+- The health endpoints are exempt where the platform probes them, so a busy client can't fail the probes. With `HEALTH_PORT` set (as `Infra/` sets it), `/health` and `/alive` answer only on that port, ahead of the limiter. Without it, they're mapped on the public port: `/alive` stays exempt, but `/health` runs the database check, so it's rate limited like any other request.
 - CORS preflight requests aren't counted, and 429 responses carry CORS headers and expose `Retry-After`, so browser clients can read both. Plain HTTP requests redirected to HTTPS aren't counted either, and 429 responses still carry HSTS, because the limiter runs after `UseHsts()` and `UseHttpsRedirection()`.
 - The question-submission throttle in `MinimalApi.Core/QA/QuestionService.cs` (one question per client every 10 seconds) still applies separately.
 

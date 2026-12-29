@@ -71,17 +71,28 @@ public class RateLimitingTests : WebApplicationTest<LowRateLimitApiFactory, Prog
     }
 
     [Test]
-    [Arguments("/alive")]
-    [Arguments("/health")]
-    public async Task HealthEndpoints_AreNotRateLimited(string path)
+    public async Task Alive_IsNotRateLimited()
     {
         using var client = Factory.CreateClient();
 
         for (var i = 0; i <= LowRateLimitApiFactory.PermitLimit; i++)
         {
-            using var response = await client.GetAsync(path);
-            await Assert.That(response.StatusCode).IsNotEqualTo(HttpStatusCode.TooManyRequests);
+            using var response = await client.GetAsync("/alive");
+            await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
         }
+    }
+
+    [Test]
+    public async Task PublicHealth_WhichChecksTheDatabase_IsRateLimited()
+    {
+        // Without HEALTH_PORT, /health is on the public port and runs the database check, so it counts like any other
+        // request rather than giving anonymous clients an unlimited way to hit the database.
+        using var client = Factory.CreateClient();
+        await LowRateLimitApiFactory.UseUpTheLimitAsync(client);
+
+        using var response = await client.GetAsync("/health");
+
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.TooManyRequests);
     }
 }
 
