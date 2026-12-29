@@ -58,7 +58,7 @@ func (s *TodoServer) GetTodo(ctx context.Context, request GetTodoRequestObject) 
 	row, err := s.queries.GetTodo(ctx, request.ID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return GetTodo404ApplicationProblemPlusJSONResponse{
-			NotFoundApplicationProblemPlusJSONResponse: todoNotFound(request.ID),
+			NotFoundApplicationProblemPlusJSONResponse: todoNotFound(ctx, request.ID),
 		}, nil
 	}
 	if err != nil {
@@ -80,7 +80,7 @@ func (s *TodoServer) UpdateTodo(
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return UpdateTodo404ApplicationProblemPlusJSONResponse{
-			NotFoundApplicationProblemPlusJSONResponse: todoNotFound(request.ID),
+			NotFoundApplicationProblemPlusJSONResponse: todoNotFound(ctx, request.ID),
 		}, nil
 	}
 	if err != nil {
@@ -101,16 +101,16 @@ func (s *TodoServer) DeleteTodo(
 	}
 	if deleted == 0 {
 		return DeleteTodo404ApplicationProblemPlusJSONResponse{
-			NotFoundApplicationProblemPlusJSONResponse: todoNotFound(request.ID),
+			NotFoundApplicationProblemPlusJSONResponse: todoNotFound(ctx, request.ID),
 		}, nil
 	}
 
 	return DeleteTodo204Response{}, nil
 }
 
-func todoNotFound(id int64) NotFoundApplicationProblemPlusJSONResponse {
+func todoNotFound(ctx context.Context, id int64) NotFoundApplicationProblemPlusJSONResponse {
 	return NotFoundApplicationProblemPlusJSONResponse(
-		newProblem(http.StatusNotFound, fmt.Sprintf("Todo %d was not found.", id)))
+		newProblem(ctx, http.StatusNotFound, fmt.Sprintf("Todo %d was not found.", id)))
 }
 
 func toAPITodo(row db.Todo) Todo {

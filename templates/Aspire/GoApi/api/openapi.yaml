@@ -158,3 +158,6 @@ components:
           type: string
         instance:
           type: string
+        traceId:
+          type: string
+          description: The request's W3C traceparent, when it was traced. Use it to find the request in the Aspire dashboard.

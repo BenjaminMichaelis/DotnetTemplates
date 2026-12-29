@@ -32,7 +32,10 @@ type Problem struct {
 	Instance *string `json:"instance,omitempty"`
 	Status   int     `json:"status"`
 	Title    string  `json:"title"`
-	Type     string  `json:"type"`
+
+	// TraceID The request's W3C traceparent, when it was traced. Use it to find the request in the Aspire dashboard.
+	TraceID *string `json:"traceId,omitempty"`
+	Type    string  `json:"type"`
 }
 
 // Todo defines model for Todo.
@@ -719,21 +722,22 @@ func (sh *strictHandler) UpdateTodo(w http.ResponseWriter, r *http.Request, id i
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"vFbfb9s2EP5XiNuAPYyTldbbML2l7RoEKIogy57aAr2IZ5udRHLkKa1h6H8fSMq2/KP10jZ5E3XU3X3f",
-	"fXenFdS2ddaQ4QDVCjwFZ02gdHiG6pr+7ShwPNXWMJn0iM41ukbW1kyct7cNtT9/CNZEW6gX1GJ8+tHT",
-	"DCr4YbINMcnWMLnKX0Hf9xIUhdprF91BBTcLEj6HFR8xCGNZ3GGjVQG9hNeWX9rOqMfPKNjO1ySUpZwT",
-	"fdKBC4jXBx8xxGv6eGOVTTkppaMHbK68deRZU4Bqhk0gCW70agWsuaH40OKnV2TmvIDqSVlKaLVZn88k",
-	"OGQmH1N6+/YvkMBLR1BBYK/NPGUSidOeFFRvBqfvNtfs7QeqOZK4xlqt9pCeG3H98rn4Y/rr72KgUShi",
-	"1E0Q+fMC9nPP9vi0l44EbQKjqemoMTByF0YmbZjm5KNtw8fBV/nF6hT0aF272YQ6RsW6WLuYoj4aYlKj",
-	"ULfWNoQmflR7QiZ1nqQ3s75FhgoUMv3CuqXDykjQaueuNvzbFOS9oHdO3S/qHilajSjZIhzDGQc5xtbf",
-	"yfoVAj9B6APqfwz1EFKfVDqzh60Qm/786lLEIeOx5kL8qTQLXuggZrohMdM+sBS8ICN8Z8R7xvCPmJMh",
-	"j0zvBVvhaX2M18SFFYH8HXkR6+1nWJPQJh8MNpMFs0OnJ+h0MSdTzG2xqViVlBozAgl35EPO8qwoizIy",
-	"aB0ZdBoqeFqUxVNIZC0S99HfhK2y6TSnpJ9YnDQuLxVU8EoHvkk35O4KeFKWX5i0hxNWM7Xh1KiNkba9",
-	"DOg9Lj83d1PeUthGxX2QOB9mbte26JdD8gKbJt9NW8LZcATl86TzFD0rhQI/s2p5L4RfArYe/v2uFNl3",
-	"1B8Qe/bdwm5jHvI39HbiJlEzLcvP+dskOBlt/l2uM4UC1/56OZLXZKVVnzsp9tthAV6k95sC7NAxPd6C",
-	"0XH6Dcg+1YBhehrD5k9hF0HOYYtAHu+IC+LjeZaPUrZRub4e6gXxgFPcLsXli9wa6LElJh+gerMCHSPG",
-	"UQESDLZpGSnYV68cQTq5w/p3Elx3hNPR9niY/hsF+F8t+Di1HFbqN7Tgt8ngmlwTV02Wwk9BpI0i0Cgx",
-	"rEZtjQiMTLGj+/6/AQA=",
+	"vFZRb9s2EP4rxG1AH6bJapNtmN7SdA0CFEWQpdhDW6AX8Wyzk0iOPCc1DP334SjZlm21Xto1byKPvLvv",
+	"u+94WkHlGu8sWY5QriBQ9M5GSovnqK/pnwVFllXlLJNNn+h9bSpk4+zEB3dbU/PTx+is2GI1pwbl68dA",
+	"Uyjhh8k2xKSzxslVdwvats1AU6yC8eIOSriZkwpdWHWPUVnH6g5ro3NoM3jt+KVbWP34GUW3CBUp7ajL",
+	"iT6ZyDnI8d6HhHhN9zdOu5ST1kY8YH0VnKfARmidYh0pAz/YWgEbrkk+Gvz0iuyM51A+K4oMGmPX66cZ",
+	"eGSmICm9e/cnZMBLT1BC5GDsLGUixJlAGsq3vdP3m2Pu9iNVLCSusZarPaRnVl2/PFe/n/7ym+ppVJoY",
+	"TR1Vdz2H/dw7u3ztpZOBsZHRVjRqjIy8iAOTsUwzCmLb8HFwiwNWdKkPUx/I5klUf52cq3TUYyDLmbqf",
+	"k1WmU1Qy6Fy9iSRb7NTUWK14IDxj0/IsehNIaYzzW4dB54ekrzdWx6oh1jWyDfqx6qz1s0uzSLYmJj0I",
+	"detcTWjlUhUImfRZ6oapCw0ylKCR6Wc2DY3lbfTOWWP511PIHlSNhdcPi7pHitEDSrYIh3CGQcbYepOs",
+	"X9FzRwj9ji05hHoIqU2NM3XjEj+7ulTy7gWsOFd/aNHv3EQ1NTWpqQmRM1GuVWFh1QfG+LeakaWATB9E",
+	"6YHWyyTwC6cihTsKSuodpliRaD8tLNaTObNHbyboTT4jm89cvqlYmZQqGUEGdxRil+XTvMgLYdB5sugN",
+	"lHCSF/kJJLLmiXvxN2GnXVrNKOlHipNecGlveGUi36QT2e5UelYUX3j8Dx99w9TEY6+/RNr2MmAIuPzc",
+	"KEh5Z8rVWl6KxHk/BhZNg2HZJ6+wrruzaXB5F0dQniedp+idUijyc6eXD0L4JWDredTuSpHDgtoDYp/+",
+	"b2G3MQ/563s7cZOoOS2Kz/nbJDgZ/Izsct1RqHDtr80G8pqsjG67TpJ+OyzAi7S/KcAOHafjLSiO0xzp",
+	"fOoew+lxDJufl10EXQ5bBNl4R1wQj+dZPErZBuX6eqgXxD1OdbtUly+61sCADTGFCOXbFRiJKE8FZGCx",
+	"ScNIw756swGkozOsfZ+BX4xwOpge36f/BgH+Uws+Ti37kfoNLfhtMrgmX8uo6aTwJKo0URRarfrRaJxV",
+	"kZFJOrpt/x0A",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

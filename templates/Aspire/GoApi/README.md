@@ -99,6 +99,8 @@ Taskfile.yml          Task runner
 | `HEALTH_PORT` | If set, serve `/health` and `/alive` only on this port | not set |
 | `SHUTDOWN_TIMEOUT` | Time allowed for in-flight requests on shutdown | `10s` |
 | `MIGRATE_ON_STARTUP` | Apply pending migrations before serving requests | `false` (`true` when published) |
+| `RATE_LIMIT_PER_MINUTE` | Requests each client IP can make per minute; `0` turns the limit off | `300` |
+| `TRUST_FORWARDED_FOR` | Take the client IP from the rightmost `X-Forwarded-For` entry (only behind a proxy that adds it) | `false` (`true` when published) |
 | `API_REFERENCE` | Serve the Scalar API reference at `/scalar` | `false` (`true` in `aspire run`, never when published) |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | Where to send telemetry; telemetry is off when unset | Aspire sets it |
 
@@ -122,6 +124,7 @@ To deploy from GitHub, run the **Deploy to Azure** workflow (`.github/workflows/
 Deployed, the API:
 
 - applies pending migrations at startup (`MIGRATE_ON_STARTUP`), holding a database lock so two replicas can't run them at once,
+- rate-limits each caller by the IP address the Container Apps ingress adds to `X-Forwarded-For` (`TRUST_FORWARDED_FOR`),
 - connects to PostgreSQL with `sslmode=verify-full`, so the connection is encrypted and the server certificate is checked,
 - signs in to PostgreSQL as the server's administrator, with a generated password that reaches the API as a Container Apps secret. Microsoft Entra (password-less) sign-in would need the service to fetch an access token for each new connection, which this template doesn't do yet.
 
@@ -130,6 +133,14 @@ Before production, review the generated infrastructure: the PostgreSQL firewall 
 ## Limits
 
 Request bodies are limited to 1 MiB (`MaxRequestBodyBytes` in `internal/httpapi`); larger ones get a 413 problem response. The server also times out slow clients (`cmd/api/main.go`).
+
+Each client IP address (each /64 network for IPv6) can make 300 requests a minute: all at once, then one every 0.2 seconds. Requests over the limit get a 429 problem response with a `Retry-After` header. `/alive` is never limited. `/health` runs a database query, so on the public port it counts toward the limit; set `HEALTH_PORT` to serve both probes on a separate port that is never limited and that the public ingress can't reach. Change the limit with `RATE_LIMIT_PER_MINUTE`, or set it to `0` to turn it off. The counts are kept in memory, so each replica limits on its own: the AppHost deploys one replica, and with more you'd want the limit in a gateway in front of the API instead.
+
+Behind a proxy, every request comes from the proxy's address, so the limiter would count all clients as one. `TRUST_FORWARDED_FOR=true` makes it use the rightmost `X-Forwarded-For` entry, the one the proxy added; earlier entries are ignored, since a client can send them. The AppHost sets it when publishing to Azure Container Apps, whose ingress adds that entry. Don't set it without such a proxy, or clients could choose the address they're limited by.
+
+A panic in a handler is logged with its stack trace and becomes a 500 problem response, instead of the dropped connection `net/http` gives by default (`internal/httpapi/recover.go`). Problem responses for traced requests include a `traceId` (the W3C traceparent, as in ASP.NET Core), so you can find the request in the Aspire dashboard.
+
+The API has no authentication: anyone who can reach it can create, change and delete todos. Add authentication before deploying it anywhere public.
 
 ## Troubleshooting
 

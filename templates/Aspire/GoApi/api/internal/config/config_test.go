@@ -9,7 +9,10 @@ import (
 
 func TestLoadAppliesDefaults(t *testing.T) {
 	// Clear settings the machine running the tests might have set.
-	for _, name := range []string{"HOST", "PORT", "HEALTH_PORT", "MIGRATE_ON_STARTUP", "API_REFERENCE", "SHUTDOWN_TIMEOUT"} {
+	for _, name := range []string{
+		"HOST", "PORT", "HEALTH_PORT", "MIGRATE_ON_STARTUP", "API_REFERENCE", "SHUTDOWN_TIMEOUT",
+		"RATE_LIMIT_PER_MINUTE", "TRUST_FORWARDED_FOR",
+	} {
 		t.Setenv(name, "")
 	}
 	t.Setenv("DATABASE_URL", "postgres://localhost/app")
@@ -20,10 +23,11 @@ func TestLoadAppliesDefaults(t *testing.T) {
 	}
 
 	want := config.Config{
-		Host:            "localhost",
-		Port:            8080,
-		DatabaseURL:     "postgres://localhost/app",
-		ShutdownTimeout: 10 * time.Second,
+		Host:               "localhost",
+		Port:               8080,
+		DatabaseURL:        "postgres://localhost/app",
+		RateLimitPerMinute: 300,
+		ShutdownTimeout:    10 * time.Second,
 	}
 	if cfg != want {
 		t.Fatalf("Load() = %+v, want %+v", cfg, want)

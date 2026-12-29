@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,13 +11,16 @@ import (
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
+	"go.opentelemetry.io/otel/propagation"
 )
 
 const problemContentType = "application/problem+json"
 
 // newProblem builds an RFC 9457 problem details body.
 // The type is "about:blank", which means the HTTP status explains the problem.
-func newProblem(status int, detail string) Problem {
+// When the request is traced, traceId holds its W3C traceparent, the same value
+// ASP.NET Core's problem details use, so an error can be found in the dashboard.
+func newProblem(ctx context.Context, status int, detail string) Problem {
 	problem := Problem{
 		Type:   "about:blank",
 		Title:  http.StatusText(status),
@@ -26,13 +30,19 @@ func newProblem(status int, detail string) Problem {
 		problem.Detail = &detail
 	}
 
+	carrier := propagation.MapCarrier{}
+	propagation.TraceContext{}.Inject(ctx, carrier)
+	if traceparent := carrier.Get("traceparent"); traceparent != "" {
+		problem.TraceID = &traceparent
+	}
+
 	return problem
 }
 
 // writeProblem writes a problem details response outside the generated handlers,
 // for example when a request cannot be decoded or validated.
 func writeProblem(w http.ResponseWriter, r *http.Request, logger *slog.Logger, status int, detail string) {
-	problem := newProblem(status, detail)
+	problem := newProblem(r.Context(), status, detail)
 	instance := r.URL.Path
 	problem.Instance = &instance
 

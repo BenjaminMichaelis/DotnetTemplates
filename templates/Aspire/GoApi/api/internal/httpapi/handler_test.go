@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"go.opentelemetry.io/otel/trace"
 
 	"example.com/goapi/internal/db"
 	"example.com/goapi/internal/httpapi"
@@ -322,5 +323,39 @@ func TestHealthChecks(t *testing.T) {
 				t.Fatalf("status = %d, want %d", rec.Code, tt.wantStatus)
 			}
 		})
+	}
+}
+
+func TestProblemsCarryTheTraceparent(t *testing.T) {
+	t.Parallel()
+	handler := newTestHandler(t, newFakeQueries())
+	spanContext := trace.NewSpanContext(trace.SpanContextConfig{
+		TraceID: trace.TraceID{
+			0x4b, 0xf9, 0x2f, 0x35, 0x77, 0xb3, 0x4d, 0xa6, 0xa3, 0xce, 0x92, 0x9d, 0x0e, 0x0e, 0x47, 0x36,
+		},
+		SpanID:     trace.SpanID{0x00, 0xf0, 0x67, 0xaa, 0x0b, 0xa9, 0x02, 0xb7},
+		TraceFlags: trace.FlagsSampled,
+	})
+	ctx := trace.ContextWithSpanContext(t.Context(), spanContext)
+	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/todos/42", nil)
+	rec := httptest.NewRecorder()
+
+	handler.ServeHTTP(rec, req)
+
+	problem := decodeProblem(t, rec)
+	const want = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+	if problem.TraceID == nil || *problem.TraceID != want {
+		t.Fatalf("problem traceId = %v, want %q", problem.TraceID, want)
+	}
+}
+
+func TestProblemsHaveNoTraceIdWithoutATrace(t *testing.T) {
+	t.Parallel()
+	handler := newTestHandler(t, newFakeQueries())
+
+	problem := decodeProblem(t, send(t, handler, http.MethodGet, "/api/todos/42", ""))
+
+	if problem.TraceID != nil {
+		t.Fatalf("problem traceId = %q, want none", *problem.TraceID)
 	}
 }

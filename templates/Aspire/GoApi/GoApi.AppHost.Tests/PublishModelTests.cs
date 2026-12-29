@@ -29,6 +29,8 @@ public class PublishModelTests
         }
 
         await Assert.That(context.EnvironmentVariables["MIGRATE_ON_STARTUP"]).IsEqualTo("true");
+        // The rate limiter reads the client IP the Container Apps ingress adds to X-Forwarded-For.
+        await Assert.That(context.EnvironmentVariables["TRUST_FORWARDED_FOR"]).IsEqualTo("true");
         var databaseUrl = (ReferenceExpression)context.EnvironmentVariables["DATABASE_URL"];
         await Assert.That(databaseUrl.ValueExpression).EndsWith("?sslmode=verify-full");
 
