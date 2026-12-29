@@ -70,6 +70,29 @@
       "fileRename": "AspireApp",
       "description": "Renames files and folders with the same identifier-safe name that the template writes into file contents (for example, My-App becomes My_App and 1App becomes _1App), so solution and project references resolve."
     },
+    "appHostClassName": {
+      "type": "generated",
+      "generator": "regex",
+      "description": "The class Aspire generates for the AppHost (Projects.<name>_AppHost), named with Aspire's own rule: non-word characters become '_', and a digit that starts a dotted part gets a '_' before it.",
+      "parameters": {
+        "source": "name",
+        "steps": [
+          {
+            "regex": "((?<=\\.)|^)(?=\\d)",
+            "replacement": "_"
+          },
+          {
+            "regex": "\\W",
+            "replacement": "_"
+          },
+          {
+            "regex": "$",
+            "replacement": "_AppHost"
+          }
+        ]
+      },
+      "replaces": "AspireApp_AppHost"
+    },
     "frontend": {
       "type": "parameter",
       "datatype": "choice",
