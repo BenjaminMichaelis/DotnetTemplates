@@ -1,12 +1,12 @@
 namespace MinimalApi.Core;
 
 // Errors the domain raises on purpose, whose messages are safe to show the caller. The API maps each to a status code
-// (ExceptionHandlingMiddleware); any other exception, including framework InvalidOperationExceptions, is a logged 500
+// (DomainExceptionHandler); any other exception, including framework InvalidOperationExceptions, is a logged 500
 // with no details.
 
 /// <summary>
 /// Base of the domain's errors. It's closed, so the compiler knows every derived type and warns when a new one has no
-/// status code in ExceptionHandlingMiddleware.
+/// status code in DomainExceptionHandler.
 /// </summary>
 public closed class DomainException(string message) : Exception(message);
 
