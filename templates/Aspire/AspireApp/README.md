@@ -4,7 +4,7 @@ This template creates a full-stack .NET Aspire solution with an ASP.NET Core Web
 
 ## Requirements
 
-- .NET SDK 11.0.100 or a later .NET 11 feature band; generated projects target .NET 11 and C# 15.
+- The .NET 11 SDK version pinned in `global.json`, or a later .NET 11 SDK; generated projects target .NET 11 and C# 15.
 - Deployment hosts must support the .NET 11 CPU baseline: x86-64-v2 on x64, or LSE on Windows Arm64.
 
 ## Template
