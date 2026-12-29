@@ -80,18 +80,25 @@ public static class RateLimitingExtensions
                 ((long)Math.Ceiling(retryAfter.TotalSeconds)).ToString(NumberFormatInfo.InvariantInfo);
         }
 
-        if (httpContext.RequestServices.GetService<IProblemDetailsService>() is { } problemDetailsService)
+        var problemDetails = new ProblemDetails
         {
-            await problemDetailsService.TryWriteAsync(new ProblemDetailsContext
+            Status = StatusCodes.Status429TooManyRequests,
+            Title = "Too many requests",
+            Detail = "The request rate limit was exceeded. Retry after the time in the Retry-After header.",
+        };
+
+        if (httpContext.RequestServices.GetService<IProblemDetailsService>() is { } problemDetailsService
+            && await problemDetailsService.TryWriteAsync(new ProblemDetailsContext
             {
                 HttpContext = httpContext,
-                ProblemDetails = new ProblemDetails
-                {
-                    Status = StatusCodes.Status429TooManyRequests,
-                    Title = "Too many requests",
-                    Detail = "The request rate limit was exceeded. Retry after the time in the Retry-After header.",
-                },
-            });
+                ProblemDetails = problemDetails,
+            }))
+        {
+            return;
         }
+
+        // The problem details writers decline when the client's Accept header doesn't allow JSON (Accept: text/plain,
+        // say); write the problem details anyway so a 429 never has an empty body.
+        await httpContext.Response.WriteAsJsonAsync(problemDetails, options: null, contentType: "application/problem+json", cancellationToken);
     }
 }

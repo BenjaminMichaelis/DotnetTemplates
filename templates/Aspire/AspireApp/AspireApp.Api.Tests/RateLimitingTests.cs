@@ -11,15 +11,17 @@ namespace AspireApp.Api.Tests;
 public class RateLimitingTests : WebApplicationTest<LowRateLimitApiFactory, Program>
 {
     [Test]
-    public async Task RequestsOverTheLimit_Return429WithRetryAfterAndProblemDetails()
+    [Arguments(null)]
+    [Arguments("text/plain")]
+    public async Task RequestsOverTheLimit_Return429WithRetryAfterAndProblemDetails(string? accept)
     {
         using var client = Factory.CreateClient();
-
-        for (var i = 0; i < LowRateLimitApiFactory.PermitLimit; i++)
+        if (accept is not null)
         {
-            using var allowed = await client.GetAsync("/");
-            await Assert.That(allowed.StatusCode).IsEqualTo(HttpStatusCode.OK);
+            client.DefaultRequestHeaders.Accept.ParseAdd(accept);
         }
+
+        await UseUpTheLimitAsync(client);
 
         using var response = await client.GetAsync("/");
 
@@ -33,6 +35,21 @@ public class RateLimitingTests : WebApplicationTest<LowRateLimitApiFactory, Prog
     }
 
     [Test]
+    public async Task RequestOverTheLimit_FromAllowedOrigin_ExposesRetryAfter()
+    {
+        using var client = Factory.CreateClient();
+        client.DefaultRequestHeaders.Add("Origin", "http://localhost:5173");
+
+        await UseUpTheLimitAsync(client);
+
+        using var response = await client.GetAsync("/");
+
+        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.TooManyRequests);
+        await Assert.That(response.Headers.GetValues("Access-Control-Allow-Origin")).Contains("http://localhost:5173");
+        await Assert.That(response.Headers.GetValues("Access-Control-Expose-Headers")).Contains("Retry-After");
+    }
+
+    [Test]
     [Arguments("/alive")]
     [Arguments("/health")]
     public async Task HealthEndpoints_AreNotRateLimited(string path)
@@ -43,6 +60,14 @@ public class RateLimitingTests : WebApplicationTest<LowRateLimitApiFactory, Prog
         {
             using var response = await client.GetAsync(path);
             await Assert.That(response.StatusCode).IsNotEqualTo(HttpStatusCode.TooManyRequests);
+        }
+    }
+    private static async Task UseUpTheLimitAsync(HttpClient client)
+    {
+        for (var i = 0; i < LowRateLimitApiFactory.PermitLimit; i++)
+        {
+            using var allowed = await client.GetAsync("/");
+            await Assert.That(allowed.StatusCode).IsEqualTo(HttpStatusCode.OK);
         }
     }
 }

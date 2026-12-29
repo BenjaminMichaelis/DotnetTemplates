@@ -126,7 +126,7 @@ The API applies a global rate limit per client IP address, using ASP.NET Core's 
 - Each client IP address can make **100 requests per 10-second fixed window**. Requests over the limit are rejected immediately; none are queued.
 - A rejected request gets `429 Too Many Requests` with a `Retry-After` header (the seconds until the window resets) and an `application/problem+json` body.
 - The health endpoints (`/health`, `/alive`) are exempt, so a busy client can't fail the platform's probes.
-- CORS preflight requests aren't counted, and 429 responses carry CORS headers, so browser clients can read them.
+- CORS preflight requests aren't counted, and 429 responses carry CORS headers and expose `Retry-After`, so browser clients can read both. Plain HTTP requests redirected to HTTPS aren't counted either, and 429 responses still carry HSTS, because the limiter runs after `UseHsts()` and `UseHttpsRedirection()`.
 - The question-submission throttle in `MinimalApi.Core/QA/QuestionService.cs` (one question per client every 10 seconds) still applies separately.
 
 Change the limits in the `RateLimiting` section of `MinimalApi/appsettings.json`, or with environment variables such as `RateLimiting__PermitLimit=300`:
@@ -144,9 +144,11 @@ Limits are kept in memory by each app instance. With several replicas, a client 
 
 ### Client IP addresses behind a proxy
 
-The limiter partitions on `HttpContext.Connection.RemoteIpAddress`. Behind a reverse proxy or load balancer, that's the proxy's address, not the client's. This includes the Azure Container Apps ingress that `Infra/` deploys to. Until the app processes `X-Forwarded-For`, **every client shares one partition**, so 100 requests per 10 seconds applies to all traffic each replica receives.
+The limiter partitions on `HttpContext.Connection.RemoteIpAddress`. Behind a reverse proxy or load balancer, that's the proxy's address unless the app processes `X-Forwarded-For`, and then **every client shares one partition**.
 
-Before raising this limit in production, have the app process forwarded headers. Configure the [Forwarded Headers Middleware](https://learn.microsoft.com/aspnet/core/host-and-deploy/proxy-load-balancer) to trust only your proxy (`KnownProxies` / `KnownNetworks`), and call `app.UseForwardedHeaders()` before `app.UseRateLimiter()` and `app.UseHsts()`. Setting `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` also enables the middleware, but it accepts forwarded headers from any address. Use it only when clients can reach the app solely through the proxy, which must append the client's address to `X-Forwarded-For`. Otherwise a client can spoof the header to choose its own partition.
+- **Azure Container Apps (`Infra/`)**: the container app sets `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`. This enables the [Forwarded Headers Middleware](https://learn.microsoft.com/aspnet/core/host-and-deploy/proxy-load-balancer) for `X-Forwarded-For` and `X-Forwarded-Proto` with `ForwardLimit` 1. The app takes the client address from the last `X-Forwarded-For` entry, which the ingress appends. That's safe only because the ingress is the only way to reach the app. The setting accepts forwarded headers from any address, so remove it if you expose the container some other way.
+- **Other proxies**: configure `ForwardedHeadersOptions` to trust only your proxy (`KnownProxies` / `KnownNetworks`), and call `app.UseForwardedHeaders()` before `app.UseHsts()` and `app.UseRateLimiter()`. Don't set `ASPNETCORE_FORWARDEDHEADERS_ENABLED` when clients can reach the app without going through the proxy, or a client can spoof `X-Forwarded-For` to pick its own partition.
+- **`docker run` with no proxy**: `RemoteIpAddress` is already the client's address; nothing to configure.
 
 Each IPv6 address gets its own partition, so a client that controls a whole IPv6 prefix can spread its requests across many addresses. If that matters, partition on the network prefix in `RateLimiting.cs`, or enforce limits at the edge (for example Azure Front Door or API Management).
 

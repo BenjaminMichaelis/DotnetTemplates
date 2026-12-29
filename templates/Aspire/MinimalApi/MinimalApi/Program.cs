@@ -46,7 +46,9 @@ builder.Services.AddCors(options =>
             policy.SetIsOriginAllowed(origin => new Uri(origin).Host == "localhost")
                   .AllowAnyHeader()
                   .AllowAnyMethod()
-                  .AllowCredentials();
+                  .AllowCredentials()
+                  // Lets browser clients read how long to wait after a 429 from the rate limiter.
+                  .WithExposedHeaders("Retry-After");
         }
         else
         {
@@ -56,7 +58,9 @@ builder.Services.AddCors(options =>
             policy.WithOrigins(allowedOrigins)
                   .AllowAnyHeader()
                   .AllowAnyMethod()
-                  .AllowCredentials();
+                  .AllowCredentials()
+                  // Lets browser clients read how long to wait after a 429 from the rate limiter.
+                  .WithExposedHeaders("Retry-After");
         }
     });
 });
@@ -129,11 +133,6 @@ app.UseExceptionHandler();
 // Enable CORS
 app.UseCors("AllowedOrigins");
 
-// Per-client-IP rate limit (AddDefaultRateLimiting in ServiceDefaults; limits in the "RateLimiting" configuration
-// section). After UseCors so a 429 carries CORS headers the browser can read and preflights aren't counted; ahead of
-// authentication so sign-in attempts count too. Behind a reverse proxy, process forwarded headers before this (README).
-app.UseRateLimiter();
-
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
@@ -148,6 +147,13 @@ else
 
 // Add exception handling middleware
 app.UseMiddleware<ExceptionHandlingMiddleware>();
+
+// Per-client-IP rate limit (AddDefaultRateLimiting in ServiceDefaults; limits in the "RateLimiting" configuration
+// section). After UseCors so a 429 carries CORS headers the browser can read and preflights aren't counted, and after
+// UseHsts/UseHttpsRedirection so a 429 still gets HSTS and plain HTTP is redirected rather than limited. Ahead of
+// authentication so sign-in attempts count too. Behind a reverse proxy the client IP comes from forwarded headers;
+// see the README.
+app.UseRateLimiter();
 
 app.UseAuthentication();
 app.UseAuthorization();
