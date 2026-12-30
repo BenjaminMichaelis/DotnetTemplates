@@ -4,7 +4,9 @@ using MinimalApi.Data;
 
 namespace MinimalApi.Core.QA;
 
-public class RoomService(IDbContextFactory<ApplicationDbContext> contextFactory) : IRoomService
+public class RoomService(
+    IDbContextFactory<ApplicationDbContext> contextFactory,
+    TimeProvider timeProvider) : IRoomService
 {
     public async Task<IEnumerable<Room>> GetAllRoomsAsync()
     {
@@ -61,7 +63,7 @@ public class RoomService(IDbContextFactory<ApplicationDbContext> contextFactory)
             Id = Guid.NewGuid(),
             FriendlyName = friendlyName,
             CreatedByUserId = userId,
-            CreatedDate = DateTimeOffset.UtcNow
+            CreatedDate = timeProvider.GetUtcNow()
         };
 
         context.Rooms.Add(room);

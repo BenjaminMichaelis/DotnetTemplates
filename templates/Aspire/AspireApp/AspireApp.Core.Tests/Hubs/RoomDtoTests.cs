@@ -21,7 +21,7 @@ public class RoomDtoTests : SerializationTestsBase<RoomDto>
             Id = Guid.NewGuid(),
             FriendlyName = "Room Name",
             CreatedByUserId = "user456",
-            CreatedDate = DateTimeOffset.UtcNow,
+            CreatedDate = new DateTimeOffset(2026, 1, 1, 9, 0, 0, TimeSpan.Zero),
             CurrentQuestionId = Guid.NewGuid()
         };
     }

@@ -1,5 +1,3 @@
-using System.Collections.Concurrent;
-
 using AspireApp.Core.Hubs;
 using AspireApp.Data;
 
@@ -7,13 +5,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AspireApp.Core.QA;
 
-public class QuestionService(IDbContextFactory<ApplicationDbContext> contextFactory, IRoomNotifier notifier) : IQuestionService
+public class QuestionService(
+    IDbContextFactory<ApplicationDbContext> contextFactory,
+    IRoomNotifier notifier,
+    QuestionSubmissionThrottle submissionThrottle,
+    TimeProvider timeProvider) : IQuestionService
 {
-    //TODO: This does not horizontally scale
-    private static readonly ConcurrentDictionary<string, DateTimeOffset> _lastSubmissionTimes = new();
-    private static readonly TimeSpan _rateLimitWindow = TimeSpan.FromSeconds(10);
-    private static long _nextPruneAtUtcTicks = DateTimeOffset.UtcNow.Add(_rateLimitWindow).UtcTicks;
-
     public async Task<IEnumerable<Question>> GetQuestionsByRoomIdAsync(Guid roomId)
     {
         await using var context = await contextFactory.CreateDbContextAsync();
@@ -57,7 +54,7 @@ public class QuestionService(IDbContextFactory<ApplicationDbContext> contextFact
             RoomId = roomId,
             QuestionText = questionText,
             AuthorName = authorName,
-            CreatedDate = DateTimeOffset.UtcNow
+            CreatedDate = timeProvider.GetUtcNow()
         };
 
         context.Questions.Add(question);
@@ -84,7 +81,7 @@ public class QuestionService(IDbContextFactory<ApplicationDbContext> contextFact
 
         question.QuestionText = questionText;
         question.AuthorName = authorName;
-        question.LastModifiedDate = DateTimeOffset.UtcNow;
+        question.LastModifiedDate = timeProvider.GetUtcNow();
 
         await context.SaveChangesAsync(cancellationToken);
 
@@ -152,47 +149,5 @@ public class QuestionService(IDbContextFactory<ApplicationDbContext> contextFact
     }
 
     public Task<bool> CanSubmitQuestionAsync(string clientId)
-    {
-        var now = DateTimeOffset.UtcNow;
-        PruneExpiredSubmissions(now);
-
-        if (!_lastSubmissionTimes.TryGetValue(clientId, out var lastSubmission))
-        {
-            _lastSubmissionTimes[clientId] = now;
-            return Task.FromResult(true);
-        }
-
-        var timeSinceLastSubmission = now - lastSubmission;
-
-        if (timeSinceLastSubmission >= _rateLimitWindow)
-        {
-            _lastSubmissionTimes[clientId] = now;
-            return Task.FromResult(true);
-        }
-
-        return Task.FromResult(false);
-    }
-
-    private static void PruneExpiredSubmissions(DateTimeOffset now)
-    {
-        var nextPruneAt = Interlocked.Read(ref _nextPruneAtUtcTicks);
-        if (now.UtcTicks < nextPruneAt)
-        {
-            return;
-        }
-
-        var updatedNextPruneAt = now.Add(_rateLimitWindow).UtcTicks;
-        if (Interlocked.CompareExchange(ref _nextPruneAtUtcTicks, updatedNextPruneAt, nextPruneAt) != nextPruneAt)
-        {
-            return;
-        }
-
-        foreach (var submission in _lastSubmissionTimes)
-        {
-            if (now - submission.Value >= _rateLimitWindow)
-            {
-                _lastSubmissionTimes.TryRemove(submission.Key, out _);
-            }
-        }
-    }
+        => Task.FromResult(submissionThrottle.TryAcquire(clientId));
 }
