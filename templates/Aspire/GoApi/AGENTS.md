@@ -67,7 +67,7 @@ The API is written in Go. Follow these rules; CI enforces most of them.
   - API changes start in `api/openapi.yaml`, then implement the new method on `TodoServer`-style handlers.
   - Database queries go in `api/internal/db/queries/*.sql`.
   - Schema changes are new goose migrations: `task migration:new -- <name>`. Never edit, rename or delete a migration that has been merged; CI rejects it. Write a `-- +goose Down` that undoes the `Up` exactly: a test applies, rolls back and reapplies every migration.
-- Return errors with context (`fmt.Errorf("doing x: %w", err)`); never ignore an error. Handlers return problem details (RFC 9457); unexpected errors become a 500 with no internal detail.
+- Return errors with context (`fmt.Errorf("doing x: %w", err)`); never ignore an error. Handlers return problem details (RFC 9457); unexpected errors become a 500 with no internal detail. Write problem responses with `writeProblem` (or `newProblem` with the request context) so they get the `traceId`. Panics are caught by `Recover`, but return errors instead of panicking.
 - Pass `*slog.Logger` and `context.Context` explicitly. Do not use slog's global logger.
 - Never start a goroutine without knowing what stops it. Give it an owner that waits for it on shutdown, and stop it through context cancellation. For concurrent work that must finish together, use `golang.org/x/sync/errgroup` (`errgroup.WithContext`, and `SetLimit` to bound it) instead of bare `go` statements and `sync.WaitGroup`.
 - Keep interfaces small and declare them in the package that uses them, not the one that implements them. Accept interfaces and return concrete types. Add an interface only when a second implementation or a test needs one.

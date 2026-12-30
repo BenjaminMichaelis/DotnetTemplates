@@ -61,7 +61,10 @@ if (builder.ExecutionContext.IsPublishMode)
 {
     // Nothing runs a separate migration step after a deployment, so the API applies
     // pending goose migrations at startup. A database lock keeps replicas from racing.
+    // The Container Apps ingress adds the caller's IP as the rightmost X-Forwarded-For
+    // entry, so the rate limiter can count each client instead of the ingress itself.
     api.WithEnvironment("MIGRATE_ON_STARTUP", "true")
+        .WithEnvironment("TRUST_FORWARDED_FOR", "true")
         .WithExternalHttpEndpoints();
 }
 else

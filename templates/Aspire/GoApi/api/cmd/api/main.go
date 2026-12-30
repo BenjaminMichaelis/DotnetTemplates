@@ -112,10 +112,14 @@ func serveAPI(ctx context.Context, cfg config.Config, logger *slog.Logger) error
 		// Serve probes only on HEALTH_PORT so the public ingress cannot reach them.
 		healthMux := http.NewServeMux()
 		httpapi.RegisterHealthChecks(healthMux, logger, pool)
-		servers = append(servers, newServer(cfg.Host, cfg.HealthPort, healthMux))
+		servers = append(servers, newServer(cfg.Host, cfg.HealthPort, httpapi.Recover(healthMux, logger)))
 	}
 
-	servers = append(servers, newServer(cfg.Host, cfg.Port, httpapi.Instrument(mux, "api")))
+	// Outermost first: tracing, so the rest is part of the request's trace; panic
+	// recovery, so a panic becomes a logged 500; then the per-client rate limit.
+	limiter := httpapi.NewRateLimiter(cfg.RateLimitPerMinute, cfg.TrustForwardedFor, logger)
+	handler := httpapi.Instrument(httpapi.Recover(limiter.Wrap(mux), logger), "api")
+	servers = append(servers, newServer(cfg.Host, cfg.Port, handler))
 
 	return serve(ctx, logger, cfg.ShutdownTimeout, servers)
 }

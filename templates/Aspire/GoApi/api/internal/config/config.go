@@ -26,6 +26,13 @@ type Config struct {
 	// APIReference serves the interactive API reference at /scalar.
 	// The AppHost sets it for local runs only, never when publishing.
 	APIReference bool `env:"API_REFERENCE"`
+	// RateLimitPerMinute is how many requests each client IP can make per minute
+	// (all at once, then spread evenly). 0 turns rate limiting off.
+	RateLimitPerMinute int `env:"RATE_LIMIT_PER_MINUTE" envDefault:"300"`
+	// TrustForwardedFor takes the client IP from the rightmost X-Forwarded-For entry.
+	// Set it only behind a proxy that adds that entry, such as Azure Container Apps'
+	// ingress; otherwise clients could choose the address they are limited by.
+	TrustForwardedFor bool `env:"TRUST_FORWARDED_FOR"`
 	// ShutdownTimeout bounds how long in-flight requests get to finish.
 	ShutdownTimeout time.Duration `env:"SHUTDOWN_TIMEOUT" envDefault:"10s"`
 }
