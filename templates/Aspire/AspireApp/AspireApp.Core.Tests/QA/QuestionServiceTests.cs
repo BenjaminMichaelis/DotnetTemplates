@@ -86,6 +86,7 @@ public sealed class QuestionServiceTests : ServiceTestsBase
         await Assert.That(result.QuestionText).IsEqualTo("New Question");
         await Assert.That(result.AuthorName).IsEqualTo("John Doe");
         await Assert.That(result.RoomId).IsEqualTo(room.Id);
+        await Assert.That(result.CreatedDate).IsEqualTo(Clock.GetUtcNow());
         await Assert.That(result.IsApproved).IsFalse();
         await Assert.That(result.IsAnswered).IsFalse();
 
@@ -117,6 +118,7 @@ public sealed class QuestionServiceTests : ServiceTestsBase
         var user = await CreateUserAsync();
         var room = await CreateRoomAsync(user.Id);
         var question = await CreateQuestionAsync(room.Id, "Original", "Original Author");
+        Clock.Advance(TimeSpan.FromMinutes(5));
 
         var service = Mocker.CreateInstance<QuestionService>();
 
@@ -128,14 +130,14 @@ public sealed class QuestionServiceTests : ServiceTestsBase
 
         await Assert.That(result.QuestionText).IsEqualTo("Updated Question");
         await Assert.That(result.AuthorName).IsEqualTo("Updated Author");
-        await Assert.That(result.LastModifiedDate).IsNotNull();
+        await Assert.That(result.LastModifiedDate).IsEqualTo(Clock.GetUtcNow());
 
         await Mocker.InDbScopeAsync(async context =>
         {
             var savedQuestion = await context.Questions.SingleAsync(x => x.Id == question.Id);
             await Assert.That(savedQuestion.QuestionText).IsEqualTo("Updated Question");
             await Assert.That(savedQuestion.AuthorName).IsEqualTo("Updated Author");
-            await Assert.That(savedQuestion.LastModifiedDate).IsNotNull();
+            await Assert.That(savedQuestion.LastModifiedDate).IsEqualTo(Clock.GetUtcNow());
         });
     }
 
@@ -347,10 +349,24 @@ public sealed class QuestionServiceTests : ServiceTestsBase
 
         await service.CanSubmitQuestionAsync(clientId);
 
-        await Task.Delay(TimeSpan.FromSeconds(11));
+        Clock.Advance(QuestionSubmissionThrottle.Window);
 
         var result = await service.CanSubmitQuestionAsync(clientId);
         await Assert.That(result).IsTrue();
+    }
+
+    [Test]
+    public async Task CanSubmitQuestionAsync_BlocksSubmissionJustBeforeRateLimitWindowEnds()
+    {
+        var clientId = $"client-{Guid.NewGuid()}";
+        var service = Mocker.CreateInstance<QuestionService>();
+
+        await service.CanSubmitQuestionAsync(clientId);
+
+        Clock.Advance(QuestionSubmissionThrottle.Window - TimeSpan.FromTicks(1));
+
+        var result = await service.CanSubmitQuestionAsync(clientId);
+        await Assert.That(result).IsFalse();
     }
 }
 

@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 
@@ -71,6 +72,11 @@ public static class DependencyInjection
 
         public TBuilder AddQAServices()
         {
+            // Services read the time from TimeProvider instead of DateTimeOffset.UtcNow, so tests can substitute a
+            // FakeTimeProvider (https://learn.microsoft.com/dotnet/standard/datetime/timeprovider-overview).
+            // TryAdd keeps a TimeProvider registered earlier, such as the one AddAuthentication adds.
+            builder.Services.TryAddSingleton(TimeProvider.System);
+            builder.Services.AddSingleton<QuestionSubmissionThrottle>();
             builder.Services.AddScoped<IRoomService, RoomService>();
             builder.Services.AddScoped<IQuestionService, QuestionService>();
 

@@ -5,7 +5,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AspireApp.Core.QA;
 
-public class RoomService(IDbContextFactory<ApplicationDbContext> contextFactory, IRoomNotifier notifier) : IRoomService
+public class RoomService(
+    IDbContextFactory<ApplicationDbContext> contextFactory,
+    IRoomNotifier notifier,
+    TimeProvider timeProvider) : IRoomService
 {
     public async Task<IEnumerable<Room>> GetAllRoomsAsync()
     {
@@ -62,7 +65,7 @@ public class RoomService(IDbContextFactory<ApplicationDbContext> contextFactory,
             Id = Guid.NewGuid(),
             FriendlyName = friendlyName,
             CreatedByUserId = userId,
-            CreatedDate = DateTimeOffset.UtcNow
+            CreatedDate = timeProvider.GetUtcNow()
         };
 
         context.Rooms.Add(room);

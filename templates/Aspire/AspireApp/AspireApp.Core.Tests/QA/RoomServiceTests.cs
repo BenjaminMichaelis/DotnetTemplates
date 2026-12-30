@@ -29,7 +29,7 @@ public class RoomServiceTests : ServiceTestsBase
     {
         var user = await CreateUserAsync();
         var oldRoom = await CreateRoomAsync(user.Id, "Old Room");
-        await Task.Delay(10);
+        Clock.Advance(TimeSpan.FromMinutes(1));
         var newRoom = await CreateRoomAsync(user.Id, "New Room");
 
         var service = Mocker.CreateInstance<RoomService>();
@@ -128,6 +128,7 @@ public class RoomServiceTests : ServiceTestsBase
         await Assert.That(result).IsNotNull();
         await Assert.That(result.FriendlyName).IsEqualTo("New Room");
         await Assert.That(result.CreatedByUserId).IsEqualTo(user.Id);
+        await Assert.That(result.CreatedDate).IsEqualTo(Clock.GetUtcNow());
 
         await Mocker.InDbScopeAsync(async context =>
         {
@@ -135,6 +136,7 @@ public class RoomServiceTests : ServiceTestsBase
             await Assert.That(createdRoom).IsNotNull();
             await Assert.That(createdRoom!.FriendlyName).IsEqualTo("New Room");
             await Assert.That(createdRoom.CreatedByUserId).IsEqualTo(user.Id);
+            await Assert.That(createdRoom.CreatedDate).IsEqualTo(Clock.GetUtcNow());
         });
     }
 

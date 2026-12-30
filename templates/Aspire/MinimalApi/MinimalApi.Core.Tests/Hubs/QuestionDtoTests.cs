@@ -24,8 +24,8 @@ public class QuestionDtoTests : SerializationTestsBase<QuestionDto>
             AuthorName = "Alice",
             IsAnswered = false,
             IsApproved = true,
-            CreatedDate = DateTimeOffset.UtcNow,
-            LastModifiedDate = DateTimeOffset.UtcNow
+            CreatedDate = new DateTimeOffset(2026, 1, 1, 9, 0, 0, TimeSpan.Zero),
+            LastModifiedDate = new DateTimeOffset(2026, 1, 1, 9, 30, 0, TimeSpan.Zero)
         };
     }
 }

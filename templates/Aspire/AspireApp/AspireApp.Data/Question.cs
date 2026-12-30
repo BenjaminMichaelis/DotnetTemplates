@@ -23,7 +23,7 @@ public class Question
 
     public bool IsApproved { get; set; }
 
-    public DateTimeOffset CreatedDate { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset CreatedDate { get; set; }
 
     public DateTimeOffset? LastModifiedDate { get; set; }
 

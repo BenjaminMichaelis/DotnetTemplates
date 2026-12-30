@@ -15,7 +15,7 @@ public sealed class RoomHubNotifierTests
         Id = Guid.NewGuid(),
         RoomId = Guid.NewGuid(),
         QuestionText = "Question",
-        CreatedDate = DateTimeOffset.UtcNow,
+        CreatedDate = new DateTimeOffset(2026, 1, 1, 9, 0, 0, TimeSpan.Zero),
     };
 
     private RoomHubNotifier CreateNotifier()

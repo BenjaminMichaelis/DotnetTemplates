@@ -16,7 +16,7 @@ public class Room
 
     public ApplicationUser? CreatedBy { get; set; }
 
-    public DateTimeOffset CreatedDate { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset CreatedDate { get; set; }
 
     public Guid? CurrentQuestionId { get; set; }
 

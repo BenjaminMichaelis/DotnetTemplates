@@ -1,3 +1,6 @@
+using Microsoft.Extensions.Time.Testing;
+
+using MinimalApi.Core.QA;
 using MinimalApi.Data;
 
 namespace MinimalApi.Core.Tests.QA;
@@ -6,10 +9,16 @@ public abstract class ServiceTestsBase
 {
     protected AutoMocker Mocker { get; } = new();
 
+    /// <summary>The clock the services under test read. Move it with <see cref="FakeTimeProvider.Advance"/>.</summary>
+    protected FakeTimeProvider Clock { get; } = new(new DateTimeOffset(2026, 1, 1, 9, 0, 0, TimeSpan.Zero));
+
     [Before(Test)]
     public async Task Setup()
     {
         Mocker.WithDbContext<ApplicationDbContext>();
+        Mocker.Use<TimeProvider>(Clock);
+        // AutoMocker can't mock a sealed class, so give it a real throttle that reads the fake clock.
+        Mocker.Use(new QuestionSubmissionThrottle(Clock));
     }
 
     [After(Test)]
@@ -45,7 +54,7 @@ public abstract class ServiceTestsBase
             Id = Guid.NewGuid(),
             FriendlyName = friendlyName,
             CreatedByUserId = userId,
-            CreatedDate = DateTimeOffset.UtcNow
+            CreatedDate = Clock.GetUtcNow()
         };
 
         await Mocker.InDbScopeAsync(async context =>
@@ -72,7 +81,7 @@ public abstract class ServiceTestsBase
             AuthorName = authorName,
             IsApproved = isApproved,
             IsAnswered = isAnswered,
-            CreatedDate = DateTimeOffset.UtcNow
+            CreatedDate = Clock.GetUtcNow()
         };
 
         await Mocker.InDbScopeAsync(async context =>
